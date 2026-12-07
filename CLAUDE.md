@@ -81,7 +81,7 @@ Rules that span files:
   - Percentages go through `fmtPct`, an LTR isolate, so "94%" never renders as "%94".
 
 ## Owner requirements (beyond the spec)
-- Host on **Vercel** (region fra1, see `vercel.json`) with **Neon Postgres** from the Vercel Marketplace, which is the owner's choice. Use PGlite locally. Keep the architecture simple.
+- Host on **Vercel** (region iad1 = Washington, next to the Neon database in us-east-1; see `vercel.json`. Keep both in the same region: every page makes several queries) with **Neon Postgres** from the Vercel Marketplace, which is the owner's choice. Use PGlite locally. Keep the architecture simple.
 - The UI/UX must be polished and practical: comfortable to use, easy to read, information found fast, and **minimal scrolling**. Animations are welcome.
 - **Avoid the generic "AI-generated" look**: no indigo or purple gradients, no glassmorphism, no stock shadcn cards, no Lucide or emoji icons, no Inter, no Cairo or Tajawal by default. The chosen direction is « الدفتر »: an ink-and-paper attendance-register metaphor (see PLAN.md §8).
 - The owner writes in French. The app UI is Arabic only.

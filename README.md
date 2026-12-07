@@ -29,7 +29,7 @@ Pour générer un `APP_SECRET` : `node -e "console.log(require('crypto').randomB
 ## Mettre en ligne sur Vercel + Neon
 
 1. Pousser le dépôt sur GitHub, puis l'importer dans Vercel.
-2. Dans le projet Vercel, aller dans **Storage**, ajouter **Neon** (Marketplace) et choisir la région **Francfort**. `DATABASE_URL` est alors ajoutée automatiquement.
+2. Dans le projet Vercel, aller dans **Storage**, ajouter **Neon** (Marketplace) et choisir la région **US East (N. Virginia)**, la même que les fonctions Vercel (`iad1` dans `vercel.json`). `DATABASE_URL` est alors ajoutée automatiquement.
 3. Toujours dans **Storage**, ajouter un **Blob** en accès **privé**, pour les sauvegardes quotidiennes. `BLOB_READ_WRITE_TOKEN` est ajoutée automatiquement.
 4. Dans **Settings → Environment Variables**, ajouter :
    - `APP_SECRET` : 32 octets aléatoires. **Ne jamais le changer ensuite** : il chiffre les liens de partage.
