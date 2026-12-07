@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": { "includes": ["src/**", "tests/**", "scripts/**", "*.ts"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 110 },
+  "linter": {
+    "rules": {
+      "recommended": true,
+      "a11y": { "noSvgWithoutTitle": "off", "noAutofocus": "off" },
+      "suspicious": { "noArrayIndexKey": "off" },
+      "complexity": { "noImportantStyles": "off" },
+      "security": { "noDangerouslySetInnerHtml": "off" }
+    }
+  },
+  "overrides": [
+    { "includes": ["tests/**"], "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } } }
+  ],
+  "css": { "parser": { "tailwindDirectives": true } }
+}

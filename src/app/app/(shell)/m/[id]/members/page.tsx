@@ -1,0 +1,62 @@
+import { requireStaff } from "@/server/auth/session";
+import { getDb } from "@/server/db/client";
+import { can } from "@/server/permissions";
+import { listCouncils } from "@/server/services/councils";
+import { listMembers } from "@/server/services/members";
+import { computeCouncil, loadCouncilData } from "@/server/services/stats";
+import { MembersView } from "./members-view";
+
+export default async function MembersPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ archived?: string }>;
+}) {
+  const { id } = await params;
+  const archived = (await searchParams).archived === "1";
+  const actor = await requireStaff("council.view", id);
+  const db = await getDb();
+  const [members, data, councils] = await Promise.all([
+    listMembers(db, id, { archived }),
+    loadCouncilData(db, id),
+    listCouncils(db, actor),
+  ]);
+  const { perMember } = computeCouncil(data);
+  const byId = new Map(perMember.map((s) => [s.membershipId, s]));
+  return (
+    <MembersView
+      councilId={id}
+      archived={archived}
+      canManage={can(actor, "member.manage", id)}
+      today={data.today}
+      otherCouncils={councils.filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name }))}
+      members={members.map((m) => {
+        const s = byId.get(m.id);
+        return {
+          id: m.id,
+          fullName: m.fullName,
+          phone: m.phone,
+          adminNote: m.adminNote,
+          joinedOn: m.joinedOn,
+          archivedOn: m.archivedOn,
+          stats: s
+            ? {
+                attendanceRate: s.attendanceRate,
+                memorizationRate: s.memorizationRate,
+                preparationRate: s.preparationRate,
+                counted: s.counted,
+                present: s.present,
+                late: s.late,
+                absentExcused: s.absentExcused,
+                absentUnexcused: s.absentUnexcused,
+                currentStreak: s.currentStreak,
+                bestStreak: s.bestStreak,
+                timeline: s.timeline.slice(-16).map((t) => ({ localDate: t.localDate, status: t.status })),
+              }
+            : null,
+        };
+      })}
+    />
+  );
+}

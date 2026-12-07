@@ -1,0 +1,275 @@
+import "server-only";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { compareArabic, isLikelyDuplicate } from "@/domain/arabic";
+import { type LocalDate, localDateIn } from "@/domain/time";
+import { audit, diff } from "../audit";
+import type { Db, Executor } from "../db/client";
+import { memberships, people } from "../db/schema";
+import { assertCan, type StaffActor } from "../permissions";
+import { getCouncilRow, UserError } from "./common";
+
+export interface MemberInput {
+  fullName: string;
+  phone?: string | null;
+  adminNote?: string | null;
+  joinedOn?: LocalDate | null;
+}
+
+export async function listMembers(db: Executor, councilId: string, opts: { archived?: boolean } = {}) {
+  const rows = await db
+    .select({
+      id: memberships.id,
+      personId: people.id,
+      fullName: people.fullName,
+      phone: people.phone,
+      joinedOn: memberships.joinedOn,
+      archivedOn: memberships.archivedOn,
+      adminNote: memberships.adminNote,
+      createdAt: memberships.createdAt,
+    })
+    .from(memberships)
+    .innerJoin(people, eq(people.id, memberships.personId))
+    .where(
+      and(
+        eq(memberships.councilId, councilId),
+        isNull(memberships.deletedAt),
+        opts.archived ? isNotNull(memberships.archivedOn) : isNull(memberships.archivedOn),
+      ),
+    )
+    .orderBy(asc(people.fullName));
+  return rows.sort((a, b) => compareArabic(a.fullName, b.fullName));
+}
+
+export async function getMembership(db: Executor, id: string) {
+  const [row] = await db
+    .select({ m: memberships, p: people })
+    .from(memberships)
+    .innerJoin(people, eq(people.id, memberships.personId))
+    .where(and(eq(memberships.id, id), isNull(memberships.deletedAt)));
+  if (!row) throw new UserError("العضو غير موجود");
+  return row;
+}
+
+export async function addMember(
+  db: Db,
+  actor: StaffActor,
+  councilId: string,
+  input: MemberInput,
+  opts: { personId?: string } = {},
+) {
+  assertCan(actor, "member.manage", councilId);
+  const council = await getCouncilRow(db, councilId);
+  const name = input.fullName.trim().replace(/\s+/g, " ");
+  if (name.length < 2) throw new UserError("الاسم الكامل مطلوب");
+  return db.transaction(async (tx) => {
+    let personId = opts.personId;
+    if (!personId) {
+      const [p] = await tx
+        .insert(people)
+        .values({ fullName: name, phone: input.phone?.trim() || null })
+        .returning();
+      personId = p?.id;
+    }
+    if (!personId) throw new Error("insert failed");
+    const [m] = await tx
+      .insert(memberships)
+      .values({
+        personId,
+        councilId,
+        joinedOn: input.joinedOn || localDateIn(new Date(), council.timezone),
+        adminNote: input.adminNote?.trim() || null,
+      })
+      .returning();
+    if (!m) throw new Error("insert failed");
+    await audit(tx, actor, {
+      action: "member.create",
+      entity: "membership",
+      entityId: m.id,
+      councilId,
+      after: { fullName: name, joinedOn: m.joinedOn },
+    });
+    return m;
+  });
+}
+
+/** Bulk paste preview: one name per line, with likely duplicates flagged (cahier §3.2). */
+export async function previewBulk(db: Executor, councilId: string, text: string) {
+  const existing = await listMembers(db, councilId);
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/\s+/g, " "))
+    .filter((l) => l.length >= 2);
+  return lines.map((name, i) => {
+    const dupExisting = existing.find((e) => isLikelyDuplicate(e.fullName, name));
+    const dupInList = lines.slice(0, i).find((other) => isLikelyDuplicate(other, name));
+    return { name, duplicateOf: dupExisting?.fullName ?? dupInList ?? null };
+  });
+}
+
+export async function addMembersBulk(
+  db: Db,
+  actor: StaffActor,
+  councilId: string,
+  names: string[],
+  joinedOn?: LocalDate,
+) {
+  const out = [];
+  for (const fullName of names) out.push(await addMember(db, actor, councilId, { fullName, joinedOn }));
+  return out;
+}
+
+export async function updateMember(db: Db, actor: StaffActor, membershipId: string, input: MemberInput) {
+  const { m, p } = await getMembership(db, membershipId);
+  assertCan(actor, "member.manage", m.councilId);
+  return db.transaction(async (tx) => {
+    const [p2] = await tx
+      .update(people)
+      .set({ fullName: input.fullName.trim(), phone: input.phone?.trim() || null, updatedAt: new Date() })
+      .where(eq(people.id, p.id))
+      .returning();
+    const [m2] = await tx
+      .update(memberships)
+      .set({
+        adminNote: input.adminNote?.trim() || null,
+        ...(input.joinedOn ? { joinedOn: input.joinedOn } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(memberships.id, m.id))
+      .returning();
+    await audit(tx, actor, {
+      action: "member.update",
+      entity: "membership",
+      entityId: m.id,
+      councilId: m.councilId,
+      ...diff({ ...p, ...m }, { ...p2, ...m2 }),
+    });
+  });
+}
+
+/** Entering a past day: these members were already there, so their join date moves back to it. */
+export async function backdateMembers(
+  db: Db,
+  actor: StaffActor,
+  councilId: string,
+  ids: string[],
+  joinedOn: LocalDate,
+) {
+  assertCan(actor, "member.manage", councilId);
+  if (ids.length === 0) return;
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(memberships)
+      .set({ joinedOn, updatedAt: new Date() })
+      .where(
+        and(
+          eq(memberships.councilId, councilId),
+          inArray(memberships.id, ids),
+          gt(memberships.joinedOn, joinedOn),
+        ),
+      )
+      .returning({ id: memberships.id });
+    for (const r of rows)
+      await audit(tx, actor, {
+        action: "member.update",
+        entity: "membership",
+        entityId: r.id,
+        councilId,
+        after: { joinedOn },
+      });
+  });
+}
+
+export async function setMemberArchived(
+  db: Db,
+  actor: StaffActor,
+  membershipId: string,
+  archivedOn: LocalDate | null,
+) {
+  const { m } = await getMembership(db, membershipId);
+  assertCan(actor, "member.manage", m.councilId);
+  await db.transaction(async (tx) => {
+    await tx.update(memberships).set({ archivedOn, updatedAt: new Date() }).where(eq(memberships.id, m.id));
+    await audit(tx, actor, {
+      action: archivedOn ? "member.archive" : "member.unarchive",
+      entity: "membership",
+      entityId: m.id,
+      councilId: m.councilId,
+      after: { archivedOn },
+    });
+  });
+}
+
+export async function trashMember(db: Db, actor: StaffActor, membershipId: string) {
+  const { m, p } = await getMembership(db, membershipId);
+  assertCan(actor, "member.manage", m.councilId);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(memberships)
+      .set({ deletedAt: new Date(), deletedBy: actor.id })
+      .where(eq(memberships.id, m.id));
+    await audit(tx, actor, {
+      action: "member.trash",
+      entity: "membership",
+      entityId: m.id,
+      councilId: m.councilId,
+      before: { fullName: p.fullName },
+    });
+  });
+}
+
+export async function restoreMember(db: Db, actor: StaffActor, membershipId: string) {
+  assertCan(actor, "admin.trash");
+  await db.transaction(async (tx) => {
+    await tx
+      .update(memberships)
+      .set({ deletedAt: null, deletedBy: null })
+      .where(eq(memberships.id, membershipId));
+    await audit(tx, actor, { action: "member.restore", entity: "membership", entityId: membershipId });
+  });
+}
+
+export async function trashedMembers(db: Executor) {
+  return db
+    .select({
+      id: memberships.id,
+      fullName: people.fullName,
+      councilId: memberships.councilId,
+      deletedAt: memberships.deletedAt,
+    })
+    .from(memberships)
+    .innerJoin(people, eq(people.id, memberships.personId))
+    .where(isNotNull(memberships.deletedAt));
+}
+
+export async function purgeExpiredMembers(db: Db, before: Date) {
+  const rows = await db
+    .delete(memberships)
+    .where(and(isNotNull(memberships.deletedAt), lt(memberships.deletedAt, before)))
+    .returning({ id: memberships.id });
+  return rows.length;
+}
+
+/** Move (archive here, join there) or copy (join there too). History stays with the original membership. */
+export async function moveOrCopyMember(
+  db: Db,
+  actor: StaffActor,
+  membershipId: string,
+  targetCouncilId: string,
+  mode: "move" | "copy",
+) {
+  const { m, p } = await getMembership(db, membershipId);
+  assertCan(actor, "member.manage", m.councilId);
+  assertCan(actor, "member.manage", targetCouncilId);
+  if (targetCouncilId === m.councilId) throw new UserError("اختر مجلسًا آخر");
+  const target = await getCouncilRow(db, targetCouncilId);
+  const today = localDateIn(new Date(), target.timezone);
+  const res = await addMember(
+    db,
+    actor,
+    targetCouncilId,
+    { fullName: p.fullName, joinedOn: today },
+    { personId: p.id },
+  );
+  if (mode === "move") await setMemberArchived(db, actor, m.id, today);
+  return res;
+}

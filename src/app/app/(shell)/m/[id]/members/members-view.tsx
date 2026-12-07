@@ -1,0 +1,496 @@
+"use client";
+
+import { MagnifyingGlass, Star as StarIcon, UserPlus, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useActionState, useMemo, useState, useTransition } from "react";
+import {
+  addBulkAction,
+  addMemberAction,
+  archiveMemberAction,
+  moveMemberAction,
+  previewBulkAction,
+  trashMemberAction,
+  updateMemberAction,
+} from "@/app/actions/members";
+import { matchesSearch } from "@/domain/arabic";
+import type { CellStatus } from "@/domain/stats";
+import type { Result } from "@/server/result";
+import { FormError, Submit } from "@/ui/form";
+import { fmtDate, fmtPct } from "@/ui/format";
+import { EmptyState } from "@/ui/ornament";
+import { Sheet } from "@/ui/sheet";
+import { Meter, StatusDot } from "@/ui/viz";
+
+interface Member {
+  id: string;
+  fullName: string;
+  phone: string | null;
+  adminNote: string | null;
+  joinedOn: string;
+  archivedOn: string | null;
+  stats: {
+    attendanceRate: number | null;
+    memorizationRate: number | null;
+    preparationRate: number | null;
+    counted: number;
+    present: number;
+    late: number;
+    absentExcused: number;
+    absentUnexcused: number;
+    currentStreak: number;
+    bestStreak: number;
+    timeline: { localDate: string; status: CellStatus }[];
+  } | null;
+}
+
+export function MembersView(p: {
+  councilId: string;
+  archived: boolean;
+  canManage: boolean;
+  today: string;
+  otherCouncils: { id: string; name: string }[];
+  members: Member[];
+}) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [bulk, setBulk] = useState(false);
+  const list = useMemo(() => p.members.filter((m) => matchesSearch(m.fullName, q)), [p.members, q]);
+  const selected = p.members.find((m) => m.id === open) ?? null;
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <label className="relative min-w-48 flex-1">
+          <MagnifyingGlass
+            size={18}
+            className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint"
+          />
+          <input
+            className="field ps-10"
+            type="search"
+            placeholder="ابحث بالاسم…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="بحث"
+          />
+        </label>
+        <Link href={p.archived ? "?" : "?archived=1"} className="chip" aria-pressed={p.archived}>
+          المؤرشفون
+        </Link>
+        {p.canManage && !p.archived ? (
+          <>
+            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+              <UserPlus size={18} /> عضو
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setBulk(true)}>
+              <UsersThree size={18} /> إضافة جماعية
+            </button>
+          </>
+        ) : null}
+      </div>
+
+      {list.length === 0 ? (
+        <EmptyState title={p.members.length ? "لا نتائج" : p.archived ? "لا أعضاء مؤرشفون" : "لا أعضاء بعد"}>
+          {!p.members.length && !p.archived ? (
+            <p>أضف الأعضاء واحدًا واحدًا أو الصق قائمة الأسماء دفعة واحدة.</p>
+          ) : null}
+        </EmptyState>
+      ) : (
+        <ul className="card overflow-hidden">
+          {list.map((m) => (
+            <li key={m.id} className="ledger-row" style={{ "--rail": railFor(m) } as React.CSSProperties}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 px-3 py-3 text-start hover:bg-sheet-2"
+                onClick={() => setOpen(m.id)}
+              >
+                <span className="min-w-0 flex-1 truncate font-medium">{m.fullName}</span>
+                <span className="hidden w-32 sm:block">
+                  <Meter rate={m.stats?.attendanceRate ?? null} />
+                </span>
+                <span className="num w-12 text-end text-sm font-semibold">
+                  {fmtPct(m.stats?.attendanceRate)}
+                </span>
+                <span
+                  className="num flex w-12 items-center justify-end gap-1 text-sm text-accent"
+                  title="سلسلة الحضور المتتالي"
+                >
+                  {m.stats?.currentStreak ? (
+                    <>
+                      <StarIcon size={14} weight="fill" />
+                      {m.stats.currentStreak}
+                    </>
+                  ) : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-ink-faint">
+        {list.length} عضو{q ? " مطابق" : ""}
+      </p>
+
+      {selected ? <MemberSheet key={selected.id} m={selected} {...p} onClose={() => setOpen(null)} /> : null}
+      <AddMemberSheet open={adding} onOpenChange={setAdding} councilId={p.councilId} today={p.today} />
+      <BulkSheet open={bulk} onOpenChange={setBulk} councilId={p.councilId} today={p.today} />
+    </div>
+  );
+}
+
+function railFor(m: Member) {
+  const last = m.stats?.timeline.filter((t) => t.status !== "cancelled").at(-1)?.status;
+  if (!last || last === "unrecorded") return undefined;
+  return last === "present"
+    ? "var(--st-present)"
+    : last === "late"
+      ? "var(--st-late)"
+      : last === "absent_excused"
+        ? "var(--st-excused)"
+        : "var(--st-unexcused)";
+}
+
+function MemberSheet(p: {
+  m: Member;
+  councilId: string;
+  canManage: boolean;
+  today: string;
+  otherCouncils: { id: string; name: string }[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [target, setTarget] = useState(p.otherCouncils[0]?.id ?? "");
+  const [state, action] = useActionState(updateMemberAction.bind(null, p.councilId, p.m.id), null);
+  const s = p.m.stats;
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string, close = false) =>
+    start(async () => {
+      const r = await fn();
+      setMsg(r.ok ? (done ?? null) : (r.error ?? "خطأ"));
+      if (r.ok) {
+        router.refresh();
+        if (close) p.onClose();
+      }
+    });
+
+  return (
+    <Sheet open onOpenChange={(o) => !o && p.onClose()} title={p.m.fullName} wide>
+      <div className="space-y-5">
+        {s ? (
+          <section className="grid grid-cols-3 gap-2 text-center">
+            <Mini label="الحضور" value={fmtPct(s.attendanceRate)} />
+            <Mini label="الحفظ" value={fmtPct(s.memorizationRate)} />
+            <Mini label="التحضير" value={fmtPct(s.preparationRate)} />
+            <p className="col-span-3 text-sm text-ink-soft">
+              حاضر {s.present} · متأخر {s.late} · غائب بعذر {s.absentExcused} · بدون عذر {s.absentUnexcused} —
+              السلسلة الحالية {s.currentStreak} (الأفضل {s.bestStreak})
+            </p>
+            <div className="col-span-3 flex flex-wrap justify-center gap-1.5">
+              {s.timeline.map((t) => (
+                <StatusDot key={t.localDate} status={t.status} size={14} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {p.canManage ? (
+          <>
+            <form action={action} className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="label" htmlFor="fullName">
+                  الاسم الكامل
+                </label>
+                <input id="fullName" name="fullName" defaultValue={p.m.fullName} required className="field" />
+              </div>
+              <div>
+                <label className="label" htmlFor="phone">
+                  الهاتف (اختياري)
+                </label>
+                <input id="phone" name="phone" defaultValue={p.m.phone ?? ""} dir="ltr" className="field" />
+              </div>
+              <div>
+                <label className="label" htmlFor="joinedOn">
+                  تاريخ الانضمام
+                </label>
+                <input
+                  id="joinedOn"
+                  name="joinedOn"
+                  type="date"
+                  dir="ltr"
+                  defaultValue={p.m.joinedOn}
+                  className="field"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="label" htmlFor="adminNote">
+                  ملاحظة إدارية (لا تظهر للعضو)
+                </label>
+                <textarea
+                  id="adminNote"
+                  name="adminNote"
+                  defaultValue={p.m.adminNote ?? ""}
+                  rows={2}
+                  className="field"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <FormError state={state} />
+                {state?.ok ? <p className="text-sm text-primary">تم الحفظ</p> : null}
+                <Submit className="btn btn-primary">حفظ</Submit>
+              </div>
+            </form>
+
+            {p.otherCouncils.length ? (
+              <section className="space-y-2 border-t border-rule pt-4">
+                <h3 className="font-semibold">نقل أو نسخ إلى مجلس آخر</h3>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    className="field w-auto flex-1"
+                    value={target}
+                    onChange={(e) => setTarget(e.target.value)}
+                    aria-label="المجلس"
+                  >
+                    {p.otherCouncils.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      run(() => moveMemberAction(p.councilId, p.m.id, target, "copy"), "نُسخ العضو")
+                    }
+                  >
+                    نسخ
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      run(() => moveMemberAction(p.councilId, p.m.id, target, "move"), "نُقل العضو", true)
+                    }
+                  >
+                    نقل
+                  </button>
+                </div>
+                <p className="text-xs text-ink-faint">يبقى سجلّه التاريخي محفوظًا في هذا المجلس.</p>
+              </section>
+            ) : null}
+
+            <section className="flex flex-wrap gap-2 border-t border-rule pt-4">
+              {p.m.archivedOn ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  className="btn btn-ghost"
+                  onClick={() =>
+                    run(() => archiveMemberAction(p.councilId, p.m.id, null), "أُعيد العضو", true)
+                  }
+                >
+                  إلغاء الأرشفة
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pending}
+                  className="btn btn-ghost"
+                  onClick={() =>
+                    run(() => archiveMemberAction(p.councilId, p.m.id, p.today), "أُرشف العضو", true)
+                  }
+                >
+                  أرشفة
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={pending}
+                className="btn btn-danger"
+                onClick={() => {
+                  if (confirm(`نقل «${p.m.fullName}» إلى سلة المحذوفات؟ يمكن استعادته خلال 30 يومًا.`))
+                    run(() => trashMemberAction(p.councilId, p.m.id), "حُذف العضو", true);
+                }}
+              >
+                حذف
+              </button>
+            </section>
+            {msg ? <p className="text-sm text-ink-soft">{msg}</p> : null}
+          </>
+        ) : null}
+        <p className="text-xs text-ink-faint">
+          انضم في {fmtDate(p.m.joinedOn, { day: "numeric", month: "long", year: "numeric" })}
+        </p>
+      </div>
+    </Sheet>
+  );
+}
+
+function Mini({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-[var(--radius-ctl)] bg-sheet-2 py-2">
+      <div className="num font-display text-2xl">{value}</div>
+      <div className="eyebrow">{label}</div>
+    </div>
+  );
+}
+
+function AddMemberSheet({
+  open,
+  onOpenChange,
+  councilId,
+  today,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  councilId: string;
+  today: string;
+}) {
+  const [state, action] = useActionState(async (prev: Result | null, fd: FormData) => {
+    const r = await addMemberAction(councilId, prev, fd);
+    if (r.ok) onOpenChange(false);
+    return r;
+  }, null);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="إضافة عضو">
+      <form action={action} className="space-y-3">
+        <div>
+          <label className="label" htmlFor="n-fullName">
+            الاسم الكامل *
+          </label>
+          <input id="n-fullName" name="fullName" required autoFocus className="field" />
+        </div>
+        <div>
+          <label className="label" htmlFor="n-phone">
+            الهاتف (اختياري)
+          </label>
+          <input id="n-phone" name="phone" dir="ltr" className="field" />
+        </div>
+        <div>
+          <label className="label" htmlFor="n-joined">
+            تاريخ الانضمام
+          </label>
+          <input id="n-joined" name="joinedOn" type="date" dir="ltr" defaultValue={today} className="field" />
+        </div>
+        <div>
+          <label className="label" htmlFor="n-note">
+            ملاحظة إدارية (اختياري)
+          </label>
+          <textarea id="n-note" name="adminNote" rows={2} className="field" />
+        </div>
+        <FormError state={state} />
+        <Submit>إضافة</Submit>
+      </form>
+    </Sheet>
+  );
+}
+
+function BulkSheet({
+  open,
+  onOpenChange,
+  councilId,
+  today,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  councilId: string;
+  today: string;
+}) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<
+    { name: string; duplicateOf: string | null; keep: boolean }[] | null
+  >(null);
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="إضافة جماعية" wide>
+      {!preview ? (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-soft">الصق قائمة الأسماء، اسمًا في كل سطر.</p>
+          <textarea
+            className="field min-h-56"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={"أحمد بن علي\nيوسف الطرابلسي\n…"}
+          />
+          <button
+            type="button"
+            className="btn btn-primary w-full"
+            disabled={!text.trim() || pending}
+            onClick={() =>
+              start(async () => {
+                const r = await previewBulkAction(councilId, text);
+                if (r.ok) setPreview(r.data.map((x) => ({ ...x, keep: !x.duplicateOf })));
+                else setMsg(r.error);
+              })
+            }
+          >
+            معاينة
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-soft">
+            {preview.filter((x) => x.keep).length} من {preview.length} سيُضافون. الأسماء المكررة المحتملة غير
+            محددة — حدّدها إن كانت أشخاصًا مختلفين.
+          </p>
+          <ul className="card max-h-80 divide-y divide-rule overflow-y-auto">
+            {preview.map((x, i) => (
+              <li key={`${x.name}-${i}`} className="flex items-center gap-3 px-3 py-2">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-[var(--primary)]"
+                  checked={x.keep}
+                  onChange={(e) =>
+                    setPreview(preview.map((y, j) => (j === i ? { ...y, keep: e.target.checked } : y)))
+                  }
+                  aria-label={x.name}
+                />
+                <span className="flex-1">{x.name}</span>
+                {x.duplicateOf ? (
+                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs">
+                    مكرر محتمل: {x.duplicateOf}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn btn-primary flex-1"
+              disabled={pending || !preview.some((x) => x.keep)}
+              onClick={() =>
+                start(async () => {
+                  const r = await addBulkAction(
+                    councilId,
+                    preview.filter((x) => x.keep).map((x) => x.name),
+                    today,
+                  );
+                  if (r.ok) {
+                    setPreview(null);
+                    setText("");
+                    onOpenChange(false);
+                    router.refresh();
+                  } else setMsg(r.error);
+                })
+              }
+            >
+              إضافة المحدَّدين
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>
+              رجوع
+            </button>
+          </div>
+        </div>
+      )}
+      {msg ? <p className="mt-2 text-sm text-danger">{msg}</p> : null}
+    </Sheet>
+  );
+}
