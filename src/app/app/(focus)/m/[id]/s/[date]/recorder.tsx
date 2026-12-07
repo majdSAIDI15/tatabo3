@@ -19,6 +19,7 @@ import { sessionActionAction } from "@/app/actions/sessions";
 import { matchesSearch } from "@/domain/arabic";
 import { classifyArrival } from "@/domain/attendance-rules";
 import type { AbsenceReason, Attendance, Memorization, Preparation, SessionStatus } from "@/server/db/schema";
+import { Avatar } from "@/ui/avatar";
 import { DayPickerButton } from "@/ui/day-picker";
 import { fmtDate, fmtHijri } from "@/ui/format";
 import { MEMO, REASONS, SESSION_STATUS } from "@/ui/labels";
@@ -55,7 +56,7 @@ export interface RecorderProps {
     memorizationEnabled: boolean;
     preparationEnabled: boolean;
   };
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; avatar: string | null }[];
   /** Active members whose join date is after this session. */
   later: { id: string; name: string }[];
   today: string;
@@ -520,6 +521,7 @@ function RecorderInner(props: RecorderProps) {
             <MemberRow
               key={m.id}
               name={m.name}
+              avatar={m.avatar}
               rec={get(m.id)}
               save={(p) => save(m.id, p)}
               canTap={canTap}
@@ -730,6 +732,7 @@ const ATT: { v: Attendance; label: string; color: string; Icon: typeof CheckCirc
 
 function MemberRow(p: {
   name: string;
+  avatar: string | null;
   rec: Rec;
   save: (p: Patch) => void;
   canTap: boolean;
@@ -772,6 +775,7 @@ function MemberRow(p: {
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-4">
         {/* Line 1: name */}
         <div className="flex min-w-0 items-center gap-2 lg:w-56 lg:shrink-0">
+          <Avatar src={p.avatar} name={p.name} size={28} />
           <span className="truncate font-medium">{p.name}</span>
           {badge ? (
             <span className="num shrink-0 rounded-full bg-sheet-2 px-2 py-0.5 text-xs text-ink-soft">

@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm";
-import { compareArabic, isLikelyDuplicate } from "@/domain/arabic";
+import { compareArabic, isLikelyDuplicate, normalizeArabic } from "@/domain/arabic";
 import { type LocalDate, localDateIn } from "@/domain/time";
+import { avatarUrl } from "@/ui/avatar-url";
 import { audit, diff } from "../audit";
 import type { Db, Executor } from "../db/client";
 import { memberships, people } from "../db/schema";
@@ -21,6 +22,7 @@ export async function listMembers(db: Executor, councilId: string, opts: { archi
       id: memberships.id,
       personId: people.id,
       fullName: people.fullName,
+      avatar: people.avatar,
       phone: people.phone,
       joinedOn: memberships.joinedOn,
       archivedOn: memberships.archivedOn,
@@ -37,7 +39,9 @@ export async function listMembers(db: Executor, councilId: string, opts: { archi
       ),
     )
     .orderBy(asc(people.fullName));
-  return rows.sort((a, b) => compareArabic(a.fullName, b.fullName));
+  return rows
+    .map((r) => ({ ...r, avatar: avatarUrl(r.personId, r.avatar) }))
+    .sort((a, b) => compareArabic(a.fullName, b.fullName));
 }
 
 export async function getMembership(db: Executor, id: string) {
@@ -90,6 +94,53 @@ export async function addMember(
     });
     return m;
   });
+}
+
+/**
+ * Everyone who could be added to this council: people with an account, and those moderators added elsewhere.
+ * Same-name rows without an account are one person (see `membershipsOf`).
+ */
+export async function peopleToAdd(db: Executor, councilId: string) {
+  const rows = await db
+    .select({ id: people.id, fullName: people.fullName, username: people.username, avatar: people.avatar })
+    .from(people);
+  const here = await db
+    .select({ personId: memberships.personId, name: people.fullName, archivedOn: memberships.archivedOn })
+    .from(memberships)
+    .innerJoin(people, eq(people.id, memberships.personId))
+    .where(and(eq(memberships.councilId, councilId), isNull(memberships.deletedAt)));
+  const activeIds = new Set(here.filter((h) => !h.archivedOn).map((h) => h.personId));
+  const activeNames = new Set(here.filter((h) => !h.archivedOn).map((h) => normalizeArabic(h.name)));
+  const seen = new Set<string>();
+  const out: { id: string; fullName: string; username: string | null; avatar: string | null }[] = [];
+  for (const p of rows) {
+    const key = p.username ?? normalizeArabic(p.fullName);
+    if (seen.has(key) || activeIds.has(p.id)) continue;
+    if (!p.username && activeNames.has(normalizeArabic(p.fullName))) continue;
+    seen.add(key);
+    out.push({ ...p, avatar: avatarUrl(p.id, p.avatar) });
+  }
+  return out.sort((a, b) => compareArabic(a.fullName, b.fullName));
+}
+
+/** Adds someone from `peopleToAdd`; a former member of this council comes back with their history. */
+export async function addPerson(db: Db, actor: StaffActor, councilId: string, personId: string) {
+  assertCan(actor, "member.manage", councilId);
+  const [p] = await db.select().from(people).where(eq(people.id, personId));
+  if (!p) throw new UserError("الشخص غير موجود");
+  const [old] = await db
+    .select()
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.councilId, councilId),
+        eq(memberships.personId, personId),
+        isNull(memberships.deletedAt),
+      ),
+    );
+  if (old?.archivedOn) return setMemberArchived(db, actor, old.id, null);
+  if (old) throw new UserError("هذا الشخص عضو في المجلس مسبقًا");
+  await addMember(db, actor, councilId, { fullName: p.fullName }, { personId });
 }
 
 /** Bulk paste preview: one name per line, with likely duplicates flagged (cahier §3.2). */

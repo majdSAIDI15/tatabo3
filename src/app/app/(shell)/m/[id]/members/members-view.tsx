@@ -7,6 +7,7 @@ import { useActionState, useMemo, useState, useTransition } from "react";
 import {
   addBulkAction,
   addMemberAction,
+  addPersonAction,
   archiveMemberAction,
   moveMemberAction,
   previewBulkAction,
@@ -16,15 +17,24 @@ import {
 import { matchesSearch } from "@/domain/arabic";
 import type { CellStatus } from "@/domain/stats";
 import type { Result } from "@/server/result";
+import { Avatar } from "@/ui/avatar";
 import { FormError, Submit } from "@/ui/form";
 import { fmtDate, fmtPct } from "@/ui/format";
 import { EmptyState } from "@/ui/ornament";
 import { Sheet } from "@/ui/sheet";
 import { Meter, StatusDot } from "@/ui/viz";
 
+interface Person {
+  id: string;
+  fullName: string;
+  username: string | null;
+  avatar: string | null;
+}
+
 interface Member {
   id: string;
   fullName: string;
+  avatar: string | null;
   phone: string | null;
   adminNote: string | null;
   joinedOn: string;
@@ -51,6 +61,8 @@ export function MembersView(p: {
   today: string;
   otherCouncils: { id: string; name: string }[];
   members: Member[];
+  /** Everyone who can be added (`peopleToAdd`). */
+  people: Person[];
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -82,7 +94,7 @@ export function MembersView(p: {
         {p.canManage && !p.archived ? (
           <>
             <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
-              <UserPlus size={18} /> عضو
+              <UserPlus size={18} /> إضافة أعضاء
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => setBulk(true)}>
               <UsersThree size={18} /> إضافة جماعية
@@ -106,6 +118,7 @@ export function MembersView(p: {
                 className="flex w-full items-center gap-3 px-3 py-3 text-start hover:bg-sheet-2"
                 onClick={() => setOpen(m.id)}
               >
+                <Avatar src={m.avatar} name={m.fullName} size={32} />
                 <span className="min-w-0 flex-1 truncate font-medium">{m.fullName}</span>
                 <span className="hidden w-32 sm:block">
                   <Meter rate={m.stats?.attendanceRate ?? null} />
@@ -134,7 +147,13 @@ export function MembersView(p: {
       </p>
 
       {selected ? <MemberSheet key={selected.id} m={selected} {...p} onClose={() => setOpen(null)} /> : null}
-      <AddMemberSheet open={adding} onOpenChange={setAdding} councilId={p.councilId} today={p.today} />
+      <AddMemberSheet
+        open={adding}
+        onOpenChange={setAdding}
+        councilId={p.councilId}
+        today={p.today}
+        people={p.people}
+      />
       <BulkSheet open={bulk} onOpenChange={setBulk} councilId={p.councilId} today={p.today} />
     </div>
   );
@@ -179,6 +198,7 @@ function MemberSheet(p: {
   return (
     <Sheet open onOpenChange={(o) => !o && p.onClose()} title={p.m.fullName} wide>
       <div className="space-y-5">
+        <Avatar src={p.m.avatar} name={p.m.fullName} size={64} className="mx-auto" />
         {s ? (
           <section className="grid grid-cols-3 gap-2 text-center">
             <Mini label="الحضور" value={fmtPct(s.attendanceRate)} />
@@ -345,47 +365,141 @@ function AddMemberSheet({
   onOpenChange,
   councilId,
   today,
+  people,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   councilId: string;
   today: string;
+  people: Person[];
 }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [byName, setByName] = useState(false);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [, start] = useTransition();
+  const list = people.filter((x) => !added.has(x.id) && matchesSearch(x.fullName, q)).slice(0, 60);
   const [state, action] = useActionState(async (prev: Result | null, fd: FormData) => {
     const r = await addMemberAction(councilId, prev, fd);
     if (r.ok) onOpenChange(false);
     return r;
   }, null);
+  const add = (x: Person) => {
+    setBusy(x.id);
+    setError(null);
+    start(async () => {
+      const r = await addPersonAction(councilId, x.id).catch(() => null);
+      setBusy(null);
+      if (r?.ok) {
+        setAdded((s) => new Set(s).add(x.id));
+        router.refresh();
+      } else setError(r?.error ?? "تعذّر الاتصال، أعد المحاولة");
+    });
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="إضافة عضو">
-      <form action={action} className="space-y-3">
-        <div>
-          <label className="label" htmlFor="n-fullName">
-            الاسم الكامل *
+    <Sheet open={open} onOpenChange={onOpenChange} title="إضافة أعضاء">
+      {!byName ? (
+        <div className="space-y-3">
+          <label className="relative block">
+            <MagnifyingGlass
+              size={18}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint"
+            />
+            <input
+              className="field ps-10"
+              type="search"
+              placeholder="ابحث بالاسم…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="بحث"
+              autoFocus
+            />
           </label>
-          <input id="n-fullName" name="fullName" required autoFocus className="field" />
+          {added.size ? (
+            <p className="text-sm text-primary">
+              أُضيف <span className="num">{added.size}</span> إلى المجلس
+            </p>
+          ) : null}
+          {list.length ? (
+            <ul className="card divide-y divide-rule">
+              {list.map((x) => (
+                <li key={x.id} className="flex items-center gap-3 px-3 py-2">
+                  <Avatar src={x.avatar} name={x.fullName} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{x.fullName}</div>
+                    <div className="text-xs text-ink-faint">
+                      {x.username ? <span className="ltr">@{x.username}</span> : "بدون حساب"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost min-h-10 shrink-0 px-3"
+                    disabled={busy === x.id}
+                    onClick={() => add(x)}
+                  >
+                    <UserPlus size={18} /> إضافة
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="py-4 text-center text-sm text-ink-soft">
+              {people.length ? "لا أحد بهذا الاسم" : "كل المستخدمين أعضاء في هذا المجلس"}
+            </p>
+          )}
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          <button type="button" className="btn btn-quiet w-full text-sm" onClick={() => setByName(true)}>
+            شخص ليس له حساب؟ أضفه بالاسم
+          </button>
         </div>
-        <div>
-          <label className="label" htmlFor="n-phone">
-            الهاتف (اختياري)
-          </label>
-          <input id="n-phone" name="phone" dir="ltr" className="field" />
-        </div>
-        <div>
-          <label className="label" htmlFor="n-joined">
-            تاريخ الانضمام
-          </label>
-          <input id="n-joined" name="joinedOn" type="date" dir="ltr" defaultValue={today} className="field" />
-        </div>
-        <div>
-          <label className="label" htmlFor="n-note">
-            ملاحظة إدارية (اختياري)
-          </label>
-          <textarea id="n-note" name="adminNote" rows={2} className="field" />
-        </div>
-        <FormError state={state} />
-        <Submit>إضافة</Submit>
-      </form>
+      ) : (
+        <form action={action} className="space-y-3">
+          <div>
+            <label className="label" htmlFor="n-fullName">
+              الاسم الكامل *
+            </label>
+            <input id="n-fullName" name="fullName" required autoFocus className="field" defaultValue={q} />
+          </div>
+          <div>
+            <label className="label" htmlFor="n-phone">
+              الهاتف (اختياري)
+            </label>
+            <input id="n-phone" name="phone" dir="ltr" className="field" />
+          </div>
+          <div>
+            <label className="label" htmlFor="n-joined">
+              تاريخ الانضمام
+            </label>
+            <input
+              id="n-joined"
+              name="joinedOn"
+              type="date"
+              dir="ltr"
+              defaultValue={today}
+              className="field"
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="n-note">
+              ملاحظة إدارية (اختياري)
+            </label>
+            <textarea id="n-note" name="adminNote" rows={2} className="field" />
+          </div>
+          <p className="text-xs text-ink-faint">
+            إن أنشأ حسابًا لاحقًا بالاسم نفسه، يُربط به هذا السجل تلقائيًا.
+          </p>
+          <FormError state={state} />
+          <div className="flex gap-2">
+            <Submit className="btn btn-primary flex-1">إضافة</Submit>
+            <button type="button" className="btn btn-ghost" onClick={() => setByName(false)}>
+              رجوع
+            </button>
+          </div>
+        </form>
+      )}
     </Sheet>
   );
 }

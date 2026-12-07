@@ -11,6 +11,7 @@ import {
   type StatSession,
 } from "@/domain/stats";
 import { type LocalDate, localDateIn } from "@/domain/time";
+import { avatarUrl } from "@/ui/avatar-url";
 import type { Db, Executor } from "../db/client";
 import { alertAcks, attendanceRecords, councils, memberships, people, sessions } from "../db/schema";
 import type { StaffActor } from "../permissions";
@@ -47,6 +48,8 @@ export async function loadCouncilData(
     .select({
       id: memberships.id,
       name: people.fullName,
+      personId: people.id,
+      avatar: people.avatar,
       joinedOn: memberships.joinedOn,
       archivedOn: memberships.archivedOn,
     })
@@ -62,7 +65,10 @@ export async function loadCouncilData(
     today,
     sessions: sessionRows,
     statSessions: sessionRows as StatSession[],
-    memberships: memberRows as StatMembership[],
+    memberships: memberRows.map((m) => ({
+      ...m,
+      avatar: avatarUrl(m.personId, m.avatar),
+    })) as StatMembership[],
     records: recordRows,
     index: indexRecords(recordRows),
   };

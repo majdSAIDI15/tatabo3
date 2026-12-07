@@ -1,18 +1,28 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDateIn, weekdayOf } from "@/domain/time";
+import { memberFromToken, memberLogin } from "@/server/auth/member";
 import { actorFromToken, login } from "@/server/auth/staff-core";
 import type { Db } from "@/server/db/client";
 import { attendanceRecords, auditLog, councils, sessions } from "@/server/db/schema";
 import { ForbiddenError, type StaffActor } from "@/server/permissions";
 import { createCouncil, setSchedule } from "@/server/services/councils";
-import { addMember, backdateMembers, listMembers, previewBulk } from "@/server/services/members";
+import {
+  addMember,
+  addPerson,
+  backdateMembers,
+  listMembers,
+  peopleToAdd,
+  previewBulk,
+} from "@/server/services/members";
 import {
   identify,
   joinCouncil,
   leaveCouncil,
   type MemberActor,
   membershipsOf,
+  setAvatar,
+  signup,
 } from "@/server/services/membership";
 import {
   addExtraSession,
@@ -331,6 +341,71 @@ describe("members join and leave by themselves", () => {
       await joinCouncil(db, me, councilId);
       await writeOwnRecord(db, me, s.id, present);
       expect((await membershipsOf(db, me)).get(councilId)?.joinedOn).toBe(s.localDate);
+    });
+  });
+
+  describe("with an account", () => {
+    const account = { username: "Anas", password: "1234" };
+
+    it("signs up, takes over the record a moderator made, and signs in", async () => {
+      const m = await addMember(db, admin, councilId, { fullName: "أنس الشريف" });
+      // A partial name first asks "is this you?".
+      expect(await signup(db, { ...account, fullName: "أنس" })).toEqual({ suggestions: ["أنس الشريف"] });
+      const r = await signup(db, { ...account, fullName: "انس الشريف" });
+      if (!("me" in r)) throw new Error("expected an account");
+      expect((await membershipsOf(db, r.me)).get(councilId)?.id).toBe(m.id);
+
+      expect(await memberLogin(db, "anas", "wrong")).toBeNull();
+      const ok = await memberLogin(db, " ANAS ", "1234");
+      expect((await memberFromToken(db, ok?.token ?? ""))?.id).toBe(r.me.id);
+      // The same record can't be taken twice, and usernames are unique across members and staff.
+      await expect(signup(db, { ...account, fullName: "آخر" })).rejects.toThrow(/مستعمل/);
+      await expect(signup(db, { fullName: "x", username: "MOD", password: "1234" })).rejects.toThrow(
+        /مستعمل/,
+      );
+      const again = await signup(db, { fullName: "أنس الشريف", username: "anas2", password: "1234" });
+      expect("me" in again && again.me.id).not.toBe(r.me.id);
+    });
+
+    it("someone else's homonym account never shows their memberships", async () => {
+      await addMember(db, admin, councilId, { fullName: "محمد علي" });
+      const first = await signup(db, { fullName: "محمد علي", username: "m1", password: "1234" });
+      const second = await signup(db, {
+        fullName: "محمد علي",
+        username: "m2",
+        password: "1234",
+        isNew: true,
+      });
+      if (!("me" in first) || !("me" in second)) throw new Error("expected accounts");
+      expect((await membershipsOf(db, first.me)).size).toBe(1);
+      expect((await membershipsOf(db, second.me)).size).toBe(0);
+    });
+
+    it("picks one of the drawn avatars or uploads a photo, shown wherever the name is", async () => {
+      await addMember(db, admin, councilId, { fullName: "نور" });
+      const png =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      const r = await signup(db, { fullName: "نور", username: "nour", password: "1234", avatar: "preset:3" });
+      if (!("me" in r)) throw new Error("expected an account");
+      expect(r.me.avatar).toBe("/avatars/3.svg");
+      expect((await listMembers(db, councilId))[0]?.avatar).toBe("/avatars/3.svg");
+      const url = await setAvatar(db, r.me, png);
+      expect(url?.startsWith(`/api/avatar/${r.me.id}?v=`)).toBe(true);
+      const { memberships } = await loadCouncilData(db, councilId);
+      expect(memberships[0]?.avatar).toBe(url);
+      await expect(setAvatar(db, r.me, "preset:11")).rejects.toThrow(/غير معروفة/);
+      await expect(setAvatar(db, r.me, "data:text/html;base64,PGgxPg==")).rejects.toThrow(/غير صالحة/);
+      expect(await setAvatar(db, r.me, "")).toBeNull();
+    });
+
+    it("moderators see everyone they can add, and add them in one tap", async () => {
+      await signup(db, { fullName: "سالم", username: "salem", password: "1234" });
+      await addMember(db, admin, councilId, { fullName: "حاضر مسبقًا" });
+      const list = await peopleToAdd(db, councilId);
+      expect(list.map((x) => [x.fullName, x.username])).toEqual([["سالم", "salem"]]);
+      await addPerson(db, mod, councilId, list[0]!.id);
+      expect(await peopleToAdd(db, councilId)).toEqual([]);
+      await expect(addPerson(db, mod, councilId, list[0]!.id)).rejects.toThrow(/مسبقًا/);
     });
   });
 

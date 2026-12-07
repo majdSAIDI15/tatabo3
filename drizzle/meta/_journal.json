@@ -36,6 +36,20 @@
       "when": 1796421753392,
       "tag": "0004_self_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796678882735,
+      "tag": "0005_member_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796680179466,
+      "tag": "0006_avatars",
+      "breakpoints": true
     }
   ]
 }

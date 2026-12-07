@@ -20,7 +20,7 @@ Comptes de démonstration :
 | Super admin | `admin` | `admin-majlis-2026` |
 | Responsable | `mod` | `mod-majlis-2026` |
 
-Les membres n'ont ni code ni mot de passe : ils donnent leur nom une fois sur la page d'accueil, puis rejoignent ou quittent les مجالس.
+Les membres créent leur compte (nom d'utilisateur + mot de passe) sur la page d'accueil, puis rejoignent ou quittent les مجالس. Le même formulaire sert aux responsables.
 
 Mot de passe oublié : le super admin en définit un nouveau dans « الإدارة » → « المسؤولون ».
 

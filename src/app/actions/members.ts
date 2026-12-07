@@ -9,6 +9,7 @@ import { type Result, run, str } from "@/server/result";
 import {
   addMember,
   addMembersBulk,
+  addPerson,
   backdateMembers,
   moveOrCopyMember,
   previewBulk,
@@ -34,6 +35,15 @@ export async function addMemberAction(councilId: string, _: Result | null, fd: F
       adminNote: str(fd, "adminNote"),
       joinedOn: date.parse(str(fd, "joinedOn")) || null,
     });
+    path(councilId);
+    return null;
+  });
+}
+
+export async function addPersonAction(councilId: string, personId: string): Promise<Result> {
+  const actor = await requireStaff();
+  return run(async () => {
+    await addPerson(await getDb(), actor, councilId, z.uuid().parse(personId));
     path(councilId);
     return null;
   });

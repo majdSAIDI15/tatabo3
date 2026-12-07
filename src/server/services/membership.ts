@@ -2,23 +2,68 @@ import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 import { isLikelyDuplicate, matchesSearch, normalizeArabic } from "@/domain/arabic";
 import { addDays, localDateIn } from "@/domain/time";
+import { avatarUrl, PRESETS } from "@/ui/avatar-url";
 import { audit } from "../audit";
+import { normalizeUsername } from "../auth/staff-core";
+import { hashPassword } from "../crypto";
 import type { Db, Executor } from "../db/client";
-import { attendanceRecords, memberships, people, sessions } from "../db/schema";
+import { attendanceRecords, avatars, memberships, people, sessions, staffUsers } from "../db/schema";
 import { getCouncilRow, UserError } from "./common";
+import { checkPassword } from "./staff";
 
 /** A member acting for themselves: a name given once on this device, nothing to prove. */
 export interface MemberActor {
   kind: "member";
   id: string;
   name: string;
+  /** Image URL (see `avatarUrl`), or null for initials. */
+  avatar?: string | null;
+}
+
+const MAX_PHOTO_BYTES = 300_000;
+
+/**
+ * Profile picture: "preset:<n>" (one of the drawn avatars), a photo as a data URL (resized on the phone), or "" to
+ * remove it.
+ */
+export async function setAvatar(db: Db, me: MemberActor, value: string) {
+  let avatar: string | null = null;
+  let photo: { mime: string; data: string } | null = null;
+  const preset = /^preset:(\d+)$/.exec(value);
+  const upload = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if (preset) {
+    if (Number(preset[1]) < 1 || Number(preset[1]) > PRESETS.length) throw new UserError("صورة غير معروفة");
+    avatar = value;
+  } else if (upload) {
+    const data = upload[2] as string;
+    if (Buffer.byteLength(data, "base64") > MAX_PHOTO_BYTES) throw new UserError("الصورة كبيرة جدًا");
+    photo = { mime: upload[1] as string, data };
+    avatar = `upload:${Date.now()}`;
+  } else if (value !== "") throw new UserError("صورة غير صالحة");
+  await db.transaction(async (tx) => {
+    if (photo)
+      await tx
+        .insert(avatars)
+        .values({ personId: me.id, ...photo })
+        .onConflictDoUpdate({ target: avatars.personId, set: { ...photo, updatedAt: new Date() } });
+    else await tx.delete(avatars).where(eq(avatars.personId, me.id));
+    await tx.update(people).set({ avatar, updatedAt: new Date() }).where(eq(people.id, me.id));
+    await audit(tx, me, {
+      action: "member.avatar",
+      entity: "person",
+      entityId: me.id,
+      after: { avatar: avatar?.split(":")[0] ?? null },
+    });
+  });
+  return avatarUrl(me.id, avatar);
 }
 
 const MAX_SUGGESTIONS = 5;
 
 /**
- * "ما اسمك؟": finds the person with that name. When only similar names exist, returns them so the member can
- * pick theirs instead of creating a duplicate. `isNew` skips that step.
+ * Finds the person with that name among those without an account (added by a moderator), so that a new account
+ * takes over their history. When only similar names exist, returns them so the member can pick theirs instead of
+ * creating a duplicate. `isNew` skips that step.
  */
 export async function identify(
   db: Db,
@@ -27,7 +72,7 @@ export async function identify(
 ): Promise<{ me: MemberActor } | { suggestions: string[] }> {
   const name = input.trim().replace(/\s+/g, " ").slice(0, 80);
   if (normalizeArabic(name).length < 2) throw new UserError("اكتب اسمك الكامل");
-  const known = await db.select().from(people);
+  const known = (await db.select().from(people)).filter((p) => p.username === null);
   const exact = known.find((p) => normalizeArabic(p.fullName) === normalizeArabic(name));
   if (exact) return { me: { kind: "member", id: exact.id, name: exact.fullName } };
   if (!opts.isNew) {
@@ -41,21 +86,51 @@ export async function identify(
   return { me: { kind: "member", id: p.id, name: p.fullName } };
 }
 
+/** "إنشاء حساب": full name, username and password. Takes over the record of the same name if there is one. */
+export async function signup(
+  db: Db,
+  input: { fullName: string; username: string; password: string; isNew?: boolean; avatar?: string },
+): Promise<{ me: MemberActor } | { suggestions: string[] }> {
+  const username = normalizeUsername(input.username);
+  if (username.length < 2 || /\s/.test(username))
+    throw new UserError("اسم المستخدم: حرفان على الأقل ودون مسافات");
+  checkPassword(input.password);
+  const [taken] = await db.select({ id: people.id }).from(people).where(eq(people.username, username));
+  const [staff] = await db
+    .select({ id: staffUsers.id })
+    .from(staffUsers)
+    .where(eq(staffUsers.username, username));
+  if (taken || staff) throw new UserError("اسم المستخدم مستعمل مسبقًا، اختر غيره");
+  const r = await identify(db, input.fullName, { isNew: input.isNew });
+  if ("suggestions" in r) return r;
+  const passwordHash = await hashPassword(input.password);
+  const claimed = await db
+    .update(people)
+    .set({ username, passwordHash, updatedAt: new Date() })
+    .where(and(eq(people.id, r.me.id), isNull(people.username)))
+    .returning({ id: people.id });
+  if (!claimed.length) throw new UserError("أعد المحاولة");
+  if (input.avatar) r.me.avatar = await setAvatar(db, r.me, input.avatar);
+  return r;
+}
+
 /**
  * The member's memberships, at most one per council. Moderators who add the same name to two councils create
  * two `people` rows, so the name is what links them: one name = one person.
  */
 export async function membershipsOf(db: Executor, me: MemberActor) {
   const rows = await db
-    .select({ m: memberships, name: people.fullName })
+    .select({ m: memberships, name: people.fullName, account: people.username })
     .from(memberships)
     .innerJoin(people, eq(people.id, memberships.personId))
     .where(isNull(memberships.deletedAt));
   const byCouncil = new Map<string, typeof memberships.$inferSelect>();
   const score = (m: typeof memberships.$inferSelect) =>
     (m.archivedOn === null ? 2 : 0) + (m.personId === me.id ? 1 : 0);
-  for (const { m, name } of rows) {
-    if (m.personId !== me.id && normalizeArabic(name) !== normalizeArabic(me.name)) continue;
+  for (const { m, name, account } of rows) {
+    // Other rows of the same name count too, unless they belong to someone else's account.
+    if (m.personId !== me.id && (account !== null || normalizeArabic(name) !== normalizeArabic(me.name)))
+      continue;
     const current = byCouncil.get(m.councilId);
     if (!current || score(m) > score(current)) byCouncil.set(m.councilId, m);
   }

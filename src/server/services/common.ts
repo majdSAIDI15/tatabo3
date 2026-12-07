@@ -29,6 +29,8 @@ export async function activeMembershipsOn(db: Executor, councilId: string, day: 
     .select({
       id: memberships.id,
       name: people.fullName,
+      personId: people.id,
+      avatar: people.avatar,
       joinedOn: memberships.joinedOn,
       archivedOn: memberships.archivedOn,
     })

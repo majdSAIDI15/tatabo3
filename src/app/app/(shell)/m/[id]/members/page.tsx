@@ -2,7 +2,7 @@ import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { can } from "@/server/permissions";
 import { listCouncils } from "@/server/services/councils";
-import { listMembers } from "@/server/services/members";
+import { listMembers, peopleToAdd } from "@/server/services/members";
 import { computeCouncil, loadCouncilData } from "@/server/services/stats";
 import { MembersView } from "./members-view";
 
@@ -17,10 +17,12 @@ export default async function MembersPage({
   const archived = (await searchParams).archived === "1";
   const actor = await requireStaff("council.view", id);
   const db = await getDb();
-  const [members, data, councils] = await Promise.all([
+  const canManage = can(actor, "member.manage", id);
+  const [members, data, councils, people] = await Promise.all([
     listMembers(db, id, { archived }),
     loadCouncilData(db, id),
     listCouncils(db, actor),
+    canManage ? peopleToAdd(db, id) : [],
   ]);
   const { perMember } = computeCouncil(data);
   const byId = new Map(perMember.map((s) => [s.membershipId, s]));
@@ -28,7 +30,8 @@ export default async function MembersPage({
     <MembersView
       councilId={id}
       archived={archived}
-      canManage={can(actor, "member.manage", id)}
+      canManage={canManage}
+      people={people}
       today={data.today}
       otherCouncils={councils.filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name }))}
       members={members.map((m) => {
@@ -36,6 +39,7 @@ export default async function MembersPage({
         return {
           id: m.id,
           fullName: m.fullName,
+          avatar: m.avatar,
           phone: m.phone,
           adminNote: m.adminNote,
           joinedOn: m.joinedOn,

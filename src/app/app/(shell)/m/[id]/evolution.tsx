@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { compareArabic } from "@/domain/arabic";
 import type { EvolutionPoint, Metric } from "@/domain/evolution";
 import type { CellStatus } from "@/domain/stats";
+import { Avatar } from "@/ui/avatar";
 import { fmtDay, fmtPct } from "@/ui/format";
 import { LineChart } from "@/ui/line-chart";
 import { EmptyState } from "@/ui/ornament";
@@ -16,6 +17,7 @@ type Rates = Record<Metric, number | null>;
 export interface PersonEvolution {
   id: string;
   name: string;
+  avatar: string | null;
   rates: Rates;
   points: EvolutionPoint[];
   recent: { localDate: string; status: CellStatus }[];
@@ -195,6 +197,7 @@ export function Evolution(p: {
                   }}
                   className={`flex min-h-11 w-full items-center gap-2 px-3 text-start ${x.id === who ? "bg-accent-soft" : "hover:bg-sheet-2"}`}
                 >
+                  <Avatar src={x.avatar} name={x.name} size={26} />
                   <span className="min-w-0 flex-1 truncate text-sm">{x.name}</span>
                   <Sparkline
                     values={x.points.map((v) => v[m])}

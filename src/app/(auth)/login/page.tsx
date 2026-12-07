@@ -1,49 +1,9 @@
-"use client";
+import { AccountEntry } from "@/ui/account-entry";
 
-import Link from "next/link";
-import { useActionState } from "react";
-import { loginAction } from "@/app/actions/auth";
-import { FormError, Submit } from "@/ui/form";
+export const metadata = { title: "الدخول" };
 
-export default function LoginPage() {
-  const [state, action] = useActionState(loginAction, null);
-  return (
-    <form action={action} className="space-y-4">
-      <h1 className="font-display text-xl">دخول المسؤولين</h1>
-      <div>
-        <label className="label" htmlFor="username">
-          اسم المستخدم
-        </label>
-        <input
-          id="username"
-          name="username"
-          dir="ltr"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-          className="field"
-        />
-      </div>
-      <div>
-        <label className="label" htmlFor="password">
-          كلمة المرور
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          dir="ltr"
-          autoComplete="current-password"
-          required
-          className="field"
-        />
-      </div>
-      <FormError state={state} />
-      <Submit>دخول</Submit>
-      <Link href="/" className="block text-center text-sm text-ink-soft hover:underline">
-        العودة إلى المجالس
-      </Link>
-    </form>
-  );
+/** Same form for members and staff: the account decides where it leads. */
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+  const { new: isNew } = await searchParams;
+  return <AccountEntry initial={isNew ? "signup" : "signin"} autoFocus />;
 }

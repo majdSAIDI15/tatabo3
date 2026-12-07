@@ -9,6 +9,7 @@ import { staffUsers } from "@/server/db/schema";
 import { getCouncil } from "@/server/services/councils";
 import { listMembers } from "@/server/services/members";
 import { getSessionByDate, reconcileCouncil, recordingState } from "@/server/services/sessions";
+import { avatarUrl } from "@/ui/avatar-url";
 import { NoSession } from "./no-session";
 import { type Rec, Recorder } from "./recorder";
 
@@ -77,7 +78,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         preparationEnabled: s.preparationEnabled,
       }}
       members={state.members
-        .map((m) => ({ id: m.id, name: m.name }))
+        .map((m) => ({ id: m.id, name: m.name, avatar: avatarUrl(m.personId, m.avatar) }))
         .sort((a, b) => compareArabic(a.name, b.name))}
       records={records}
       version={state.version}

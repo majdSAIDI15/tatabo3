@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import * as schema from "../db/schema";
-import { auditLog, authLockouts, loginLog, sessions, staffSessions } from "../db/schema";
+import { auditLog, authLockouts, loginLog, memberSessions, sessions, staffSessions } from "../db/schema";
 import { purgeExpiredCouncils } from "./councils";
 import { purgeExpiredMembers } from "./members";
 
@@ -55,6 +55,7 @@ export async function housekeeping(db: Db, now = new Date()) {
     .where(and(isNotNull(sessions.deletedAt), lt(sessions.deletedAt, cutoff)))
     .returning({ id: sessions.id });
   await db.delete(staffSessions).where(lt(staffSessions.expiresAt, now));
+  await db.delete(memberSessions).where(lt(memberSessions.expiresAt, now));
   await db
     .delete(authLockouts)
     .where(

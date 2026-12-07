@@ -1,8 +1,10 @@
 /** Applies Drizzle migrations to DATABASE_URL (Neon) or to the local PGlite store. */
 import { getDb } from "@/server/db/client";
+import { databaseUrl } from "@/server/db/url";
 
 async function main() {
-  if (!process.env.DATABASE_URL) {
+  const url = databaseUrl({ direct: true });
+  if (!url) {
     await getDb(); // PGlite migrates itself on open
     console.log("PGlite (.data/pglite) is up to date.");
     return;
@@ -12,7 +14,7 @@ async function main() {
   const { migrate } = await import("drizzle-orm/neon-serverless/migrator");
   neonConfig.webSocketConstructor = (await import("ws")).default;
   // Migrations need a direct (non-pooled) connection when available.
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL });
+  const pool = new Pool({ connectionString: url });
   await migrate(drizzle({ client: pool }), { migrationsFolder: "./drizzle" });
   await pool.end();
   console.log("Neon database migrated.");

@@ -61,9 +61,14 @@ Rules that span files:
   - Members registered after that day are offered on the recording screen; adding them moves their join date back (`backdateMembers`).
 - **The council dashboard** (`(shell)/m/[id]/page.tsx` + `evolution.tsx`) shows one measure at a time, the council against one selected member. Each point of `domain/evolution.ts` averages the last 4 sessions, because one session is only 0% or 100% for a member.
 - **Statistics are computed in TypeScript** (`domain/stats.ts`) from the loaded rows, never in SQL. The app, the exports, the member card and the public page share one implementation. Only `closed` sessions count.
-- **Members have no code and no password, by the owner's explicit choice** (a closed circle of trusted people, comfort first). This overrides every mention of member codes in the spec. Don't add them back.
-  - The home page lists the councils, and anyone joins or leaves one in a tap (`services/membership.ts`). The device remembers the name given once (`auth/member.ts`, cookie `majlis_me` = `people.id`).
-  - One normalized name = one person, because moderators adding the same name to two councils create two `people` rows.
+- **Members have accounts: username + password, like the staff, by the owner's explicit choice.** This replaces the spec's member codes; don't add codes back.
+  - One login form for everyone (`signInAction`): a staff account leads to `/app`, a member account stays on the home page. Usernames are unique across `staff_users` and `people`.
+  - Signing up (`signup` in `services/membership.ts`) takes over the `people` row of the same name that a moderator created without an account, so the history follows; similar names are offered first ("is this you?").
+  - Member sessions live in `member_sessions` (cookie `majlis_member`, 180 days).
+  - Profile pictures: `people.avatar` is `preset:1`…`preset:10` (original SVGs in `public/avatars`, drawn for the app: no images taken from the web) or `upload:<version>` (a photo resized to 256 px on the phone, stored base64 in the `avatars` table, served by `/api/avatar/[id]`). `avatarUrl()` turns it into a URL; `<Avatar>` shows it, or the first letter, next to every member name.
+  - The home page lists the councils; a signed-in member joins or leaves one in a tap.
+  - Moderators add members by searching everyone (`peopleToAdd`, `addPerson`), or by name only for someone without an account.
+  - Same-name `people` rows without an account are one person, because moderators adding the same name to two councils create two rows. A row with an account is only ever its owner.
   - Leaving archives the membership and joining again reopens it, so the history is kept.
   - `councils.is_public` (default true) means "listed on the home page and open to join".
 - **Never change `APP_SECRET` after launch**: it encrypts the share links.
@@ -99,8 +104,8 @@ Hard constraints:
 |---|---|---|
 | Super Admin | Username and password | Everything: creates, archives and deletes councils; manages moderator accounts and assignments; data import; audit and login logs; trash restore; cross-council comparison. |
 | Moderator | Username and password | Only the councils assigned to them (many-to-many in both directions). Manages members, schedule, recording, council settings, public visibility and share links. **Cannot** create or delete councils, and **cannot** manage moderator accounts. |
-| Member | Just their name, once per device | Joins and leaves listed councils. Records their own attendance, memorization and preparation. Sees their own card in each one, plus that council's aggregate stats. Never sees other members' data. |
-| Public visitor | None | Aggregate stats for councils marked public only, with no names or personal data. Can give a name and join a council, or open the share links that are allowed. |
+| Member | Username and password (self sign-up) | Joins and leaves listed councils. Records their own attendance, memorization and preparation. Sees their own card in each one, plus that council's aggregate stats. Never sees other members' data. |
+| Public visitor | None | Aggregate stats for councils marked public only, with no names or personal data. Can create an account and join a council, or open the share links that are allowed. |
 
 Dignity principle: lists of absences, lateness, and memorization or preparation shortfalls are visible only to the Super Admin and to that council's moderators.
 
@@ -169,7 +174,7 @@ Dignity principle: lists of absences, lateness, and memorization or preparation 
 - **Rates:** the memorization and preparation denominator is the attended sessions *where a rating was recorded*.
 - **Auto-close:** absences it creates are "absent without excuse", flagged `attendance_source = auto`. A session becomes "pending" after the same delay (start + `auto_close_hours`) if nothing at all was recorded.
 - **Leaderboard:** members below the minimum are hidden by default (council setting `leaderboard_below_min_mode`). For the earliness tie-break, a member without a recorded arrival time counts as 0.
-- **Authentication** is custom (scrypt, database sessions, a lockout table) instead of Better Auth as PLAN.md §3 suggested. This means fewer moving parts, and members sign in with just a name.
+- **Authentication** is custom (scrypt, database sessions, a lockout table) instead of Better Auth as PLAN.md §3 suggested. This means fewer moving parts, and member accounts reuse the same scrypt sessions.
 - **Not built yet:**
   - the Excel/JSON import wizard (cahier §3.8). The `admin.import` permission and the `import_batches` table already exist.
   - a printable report per member.

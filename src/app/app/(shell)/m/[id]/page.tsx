@@ -7,6 +7,7 @@ import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { listSessions } from "@/server/services/sessions";
 import { alertsForCouncil, computeCouncil, loadCouncilData } from "@/server/services/stats";
+import { Avatar } from "@/ui/avatar";
 import { arCount, fmtDay, fmtPct } from "@/ui/format";
 import { ALERT_TEXT } from "@/ui/labels";
 import { EmptyState, Star } from "@/ui/ornament";
@@ -59,6 +60,7 @@ export default async function CouncilOverview({
     return {
       id: m.id,
       name: m.name,
+      avatar: m.avatar ?? null,
       cells: new Map<string, CellStatus>(st?.timeline.map((t) => [t.sessionId, t.status]) ?? []),
     };
   });
@@ -118,6 +120,7 @@ export default async function CouncilOverview({
                   {
                     id: m.id,
                     name: m.name,
+                    avatar: m.avatar ?? null,
                     rates: ratesOf(s),
                     points: (evo.members.get(m.id) ?? []).filter((x) => x.localDate >= from),
                     recent: s.timeline.slice(-16).map((t) => ({ localDate: t.localDate, status: t.status })),
@@ -209,6 +212,7 @@ export default async function CouncilOverview({
             {board.slice(0, 3).map((e) => (
               <li key={e.stats.membershipId} className="flex items-center gap-2">
                 <Star size={16} className={e.rank === 1 ? "text-accent" : "text-ink-faint"} />
+                <Avatar src={e.stats.avatar} name={e.stats.name} size={24} />
                 <span className="flex-1 truncate">{e.stats.name}</span>
                 <span className="num text-sm font-semibold">{fmtPct(e.rate)}</span>
               </li>

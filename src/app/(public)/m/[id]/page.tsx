@@ -6,6 +6,7 @@ import { currentMember } from "@/server/auth/member";
 import { getDb } from "@/server/db/client";
 import { membershipsOf } from "@/server/services/membership";
 import { computeCouncil, loadCouncilData } from "@/server/services/stats";
+import { Avatar } from "@/ui/avatar";
 import { fmtDay, fmtPct } from "@/ui/format";
 import { CELL, MEMO } from "@/ui/labels";
 import { CornerFrame, Star } from "@/ui/ornament";
@@ -74,6 +75,12 @@ export default async function MemberCard({ params }: { params: Promise<{ id: str
       <article className="card relative mt-3 overflow-hidden px-6 pt-8 pb-6 animate-rise">
         <CornerFrame />
         <header className="text-center">
+          <Avatar
+            src={me.avatar ?? membership?.avatar}
+            name={me.name}
+            size={72}
+            className="mx-auto mb-2 shadow-[0_6px_20px_-8px_rgb(27_36_32/0.5)]"
+          />
           <p className="eyebrow">{c.name}</p>
           <h1 className="font-display text-2xl">{membership?.name ?? me.name}</h1>
         </header>

@@ -5,8 +5,8 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { membershipAction } from "@/app/actions/member";
+import { AccountEntry } from "@/ui/account-entry";
 import { arCount, fmtPct } from "@/ui/format";
-import { NameEntry } from "@/ui/name-entry";
 import { Sheet } from "@/ui/sheet";
 import { ToastProvider, useToast } from "@/ui/toast";
 
@@ -119,7 +119,7 @@ function List({ councils, known }: { councils: CouncilItem[]; known: boolean }) 
         onOpenChange={(o) => !o && setAsking(null)}
         title={`الانضمام إلى ${asking?.name ?? ""}`}
       >
-        {asking ? <NameEntry councilId={asking.id} autoFocus /> : null}
+        {asking ? <AccountEntry councilId={asking.id} initial="signup" autoFocus /> : null}
       </Sheet>
     </>
   );

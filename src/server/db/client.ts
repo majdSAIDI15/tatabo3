@@ -2,6 +2,7 @@ import "server-only";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTransaction } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
+import { databaseUrl } from "./url";
 
 export type Schema = typeof schema;
 export type Db = PgDatabase<PgQueryResultHKT, Schema>;
@@ -12,7 +13,7 @@ export type Executor = Db | Tx;
 const g = globalThis as unknown as { __majlisDb?: Promise<Db> };
 
 async function createDb(): Promise<Db> {
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (url) {
     // Production (Neon). WebSocket pool → interactive transactions are supported.
     const { Pool, neonConfig } = await import("@neondatabase/serverless");

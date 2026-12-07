@@ -20,6 +20,8 @@ export interface StatSession {
 export interface StatMembership {
   id: string;
   name: string;
+  /** Image URL, or null for initials. */
+  avatar?: string | null;
   joinedOn: LocalDate;
   archivedOn: LocalDate | null;
 }
@@ -48,6 +50,7 @@ export type CellStatus =
 export interface MemberStats {
   membershipId: string;
   name: string;
+  avatar: string | null;
   counted: number;
   present: number;
   late: number;
@@ -106,6 +109,7 @@ export function memberStats(
   const s: MemberStats = {
     membershipId: m.id,
     name: m.name,
+    avatar: m.avatar ?? null,
     counted: 0,
     present: 0,
     late: 0,

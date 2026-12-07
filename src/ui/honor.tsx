@@ -1,4 +1,5 @@
 import type { LeaderboardEntry } from "@/domain/stats";
+import { Avatar } from "./avatar";
 import { fmtPct } from "./format";
 import { EmptyState, Star } from "./ornament";
 
@@ -38,10 +39,13 @@ export function HonorBoard({
                 className={`card relative px-2 pb-3 animate-rise ${i === 1 ? "pt-6" : "pt-4"}`}
                 style={{ animationDelay: `${i * 90}ms`, minHeight: i === 1 ? 168 : 136 }}
               >
-                <Star
-                  size={i === 1 ? 34 : 24}
-                  className={`mx-auto mb-2 ${e.rank === 1 ? "text-accent" : "text-ink-faint"}`}
-                />
+                <div className="relative mx-auto mb-2 w-fit">
+                  <Avatar src={e.stats.avatar} name={e.stats.name} size={i === 1 ? 56 : 44} />
+                  <Star
+                    size={i === 1 ? 22 : 18}
+                    className={`absolute -bottom-1 -end-1 ${e.rank === 1 ? "text-accent" : "text-ink-faint"}`}
+                  />
+                </div>
                 <div className="line-clamp-2 font-semibold leading-snug">{e.stats.name}</div>
                 <div className="num mt-1 font-display text-2xl">{fmtPct(e.rate)}</div>
                 <div className="eyebrow">المرتبة {e.rank}</div>
@@ -55,6 +59,7 @@ export function HonorBoard({
           {top.slice(3).map((e) => (
             <li key={e.stats.membershipId} className="flex items-center gap-3 px-4 py-2.5">
               <span className="num w-6 text-center text-ink-faint">{e.rank}</span>
+              <Avatar src={e.stats.avatar} name={e.stats.name} size={24} />
               <span className="flex-1 truncate">{e.stats.name}</span>
               {council.memorizationEnabled ? (
                 <span className="num hidden text-xs text-ink-soft sm:inline">
@@ -81,6 +86,7 @@ export function HonorBoard({
           {streaks.map((e) => (
             <li key={e.stats.membershipId} className="flex items-center gap-2">
               <Star size={14} className="text-accent" />
+              <Avatar src={e.stats.avatar} name={e.stats.name} size={24} />
               <span className="flex-1 truncate">{e.stats.name}</span>
               <span className="num text-sm font-semibold">{e.stats.bestStreak} جلسة</span>
             </li>

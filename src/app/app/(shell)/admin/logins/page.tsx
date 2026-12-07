@@ -5,7 +5,7 @@ import { fmtDateTime } from "@/ui/format";
 
 export const metadata = { title: "سجل الدخول" };
 
-const KIND = { staff: "دخول مسؤول", member_code: "رمز عضو" } as const;
+const KIND = { staff: "دخول مسؤول", member: "دخول عضو", member_code: "رمز عضو" } as const;
 const REASON: Record<string, string> = {
   locked: "موقوف مؤقتًا",
   unknown: "حساب غير موجود",

@@ -1,4 +1,5 @@
 import type { CellStatus } from "@/domain/stats";
+import { Avatar } from "./avatar";
 import { fmtDay, fmtPct, pctNum } from "./format";
 import { CELL } from "./labels";
 
@@ -167,7 +168,7 @@ export function Heatmap({
   rows,
   sessions,
 }: {
-  rows: { id: string; name: string; cells: Map<string, CellStatus> }[];
+  rows: { id: string; name: string; avatar?: string | null; cells: Map<string, CellStatus> }[];
   sessions: { id: string; localDate: string }[];
 }) {
   return (
@@ -188,9 +189,12 @@ export function Heatmap({
             <tr key={r.id}>
               <th
                 scope="row"
-                className="sticky start-0 max-w-36 truncate bg-sheet pe-2 text-start text-sm font-normal"
+                className="sticky start-0 max-w-40 bg-sheet pe-2 text-start text-sm font-normal"
               >
-                {r.name}
+                <span className="flex items-center gap-1.5">
+                  <Avatar src={r.avatar} name={r.name} size={20} />
+                  <span className="truncate">{r.name}</span>
+                </span>
               </th>
               {sessions.map((s, ci) => {
                 const st = r.cells.get(s.id) ?? "not_member";

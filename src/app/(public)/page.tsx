@@ -1,14 +1,15 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
-import { forgetMeAction } from "@/app/actions/member";
+import { memberLogoutAction } from "@/app/actions/member";
 import { currentMember } from "@/server/auth/member";
 import { currentStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { councilSchedules } from "@/server/db/schema";
 import { membershipsOf } from "@/server/services/membership";
 import { publicOverview } from "@/server/services/stats";
+import { AccountEntry } from "@/ui/account-entry";
 import { fmtPct, WEEKDAYS } from "@/ui/format";
-import { NameEntry } from "@/ui/name-entry";
+import { MyAvatar } from "@/ui/my-avatar";
 import { EmptyState, PatternBand, Star } from "@/ui/ornament";
 import { type CouncilItem, CouncilList } from "./council-list";
 
@@ -62,19 +63,22 @@ export default async function Home() {
           <div className="flex items-center gap-2">
             <Star size={26} className="text-primary" />
             <span className="font-display text-2xl">مجلس</span>
-            <Link href={staff ? "/app" : "/login"} className="btn btn-ghost ms-auto bg-sheet px-3 text-sm">
-              {staff ? "لوحة التسيير" : "دخول المسؤولين"}
-            </Link>
+            {staff ? (
+              <Link href="/app" className="btn btn-ghost ms-auto bg-sheet px-3 text-sm">
+                لوحة التسيير
+              </Link>
+            ) : null}
           </div>
           {me ? (
-            <div className="mt-5 flex flex-wrap items-baseline gap-x-4 animate-rise">
+            <div className="mt-5 flex flex-wrap items-center gap-x-3 animate-rise">
+              <MyAvatar src={me.avatar ?? null} name={me.name} />
               <h1 className="font-display text-2xl leading-snug">السلام عليكم، {me.name}</h1>
-              <form action={forgetMeAction}>
+              <form action={memberLogoutAction}>
                 <button
                   type="submit"
                   className="min-h-11 text-sm text-ink-soft underline-offset-4 hover:underline"
                 >
-                  لست أنت؟
+                  خروج
                 </button>
               </form>
             </div>
@@ -87,7 +91,7 @@ export default async function Home() {
                 </p>
               </div>
               <div className="card p-4 animate-rise [animation-delay:120ms]">
-                <NameEntry />
+                <AccountEntry />
               </div>
             </div>
           )}
