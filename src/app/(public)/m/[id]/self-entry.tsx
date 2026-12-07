@@ -8,6 +8,7 @@ import { compareDates, type LocalDate } from "@/domain/time";
 import type { AbsenceReason } from "@/server/db/schema";
 import type { RecordPatch } from "@/server/services/sessions";
 import { fmtDate } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { CELL, MEMO, PREP, REASONS } from "@/ui/labels";
 import { MonthGrid } from "@/ui/month-grid";
 import { Sheet } from "@/ui/sheet";
@@ -104,7 +105,9 @@ export function SelfEntry({ sessions, today }: { sessions: OwnSession[]; today: 
     <section className="card p-4 animate-rise">
       <div className="mb-3 flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="eyebrow">{session.localDate === today ? "جلسة اليوم" : "جلسة"}</p>
+          <p className="eyebrow">
+            {session.localDate === today ? "جلسة اليوم" : "جلسة"} <Info k="self.entry" />
+          </p>
           <h2 className="font-display text-lg leading-snug">
             {fmtDate(session.localDate)}{" "}
             <span className="ltr num text-sm text-ink-faint">{session.startTime}</span>

@@ -7,6 +7,8 @@ import { useState, useTransition } from "react";
 import { membershipAction } from "@/app/actions/member";
 import { AccountEntry } from "@/ui/account-entry";
 import { arCount, fmtPct } from "@/ui/format";
+import { HELP } from "@/ui/help";
+import { Info } from "@/ui/info";
 import { Sheet } from "@/ui/sheet";
 import { ToastProvider, useToast } from "@/ui/toast";
 
@@ -88,6 +90,9 @@ function List({ councils, known }: { councils: CouncilItem[]; known: boolean }) 
               </p>
               {c.joined ? (
                 <>
+                  <Info>
+                    {HELP["home.mine"]} {HELP["home.leave"]}
+                  </Info>
                   <button
                     type="button"
                     className="btn btn-quiet px-1.5 text-sm"

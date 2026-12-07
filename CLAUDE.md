@@ -75,6 +75,7 @@ Rules that span files:
 - **Staff login is username + password only, by the owner's explicit choice** ("pas besoin de sécurité"). This overrides the spec: no second factor, no lockout on login, no email anywhere. Don't add them back. The super admin sets and changes passwords in the moderators screen.
 - **The only lockout left** is on the password asked before a permanent deletion: 5 failures lock for 15 min, and the lock doubles on each repeat.
 - **Dignity principle:** other members' names are never listed on public pages (the name box only suggests up to 5 names similar to what was typed). `/m/[id]` computes only the member's own stats on the server, and the honor board shows only the top of the ranking.
+- **Help bubbles:** unclear tabs and buttons carry an «ⓘ» (`<Info k=… />` from `ui/info.tsx`). It opens on mouse hover or on tap. All texts live in `ui/help.ts`: add new ones there, not inline.
 - **Styling:**
   - Tailwind v4 tokens live in `globals.css` (`--paper`, `--ink`, `--primary`, the status colours…).
   - Use logical properties only (`ms-`, `pe-`, `start-`), and wrap Latin data in `.ltr` or `dir="ltr"`.

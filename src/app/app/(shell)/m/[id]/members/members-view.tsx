@@ -20,6 +20,7 @@ import type { Result } from "@/server/result";
 import { Avatar } from "@/ui/avatar";
 import { FormError, Submit } from "@/ui/form";
 import { fmtDate, fmtPct } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { EmptyState } from "@/ui/ornament";
 import { Sheet } from "@/ui/sheet";
 import { Meter, StatusDot } from "@/ui/viz";
@@ -91,14 +92,17 @@ export function MembersView(p: {
         <Link href={p.archived ? "?" : "?archived=1"} className="chip" aria-pressed={p.archived}>
           المؤرشفون
         </Link>
+        <Info k="members.archived" className="-ms-1.5" />
         {p.canManage && !p.archived ? (
           <>
             <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
               <UserPlus size={18} /> إضافة أعضاء
             </button>
+            <Info k="members.add" className="-ms-1.5" />
             <button type="button" className="btn btn-ghost" onClick={() => setBulk(true)}>
               <UsersThree size={18} /> إضافة جماعية
             </button>
+            <Info k="members.bulk" className="-ms-1.5" />
           </>
         ) : null}
       </div>
@@ -265,7 +269,9 @@ function MemberSheet(p: {
 
             {p.otherCouncils.length ? (
               <section className="space-y-2 border-t border-rule pt-4">
-                <h3 className="font-semibold">نقل أو نسخ إلى مجلس آخر</h3>
+                <h3 className="font-semibold">
+                  نقل أو نسخ إلى مجلس آخر <Info k="members.move" />
+                </h3>
                 <div className="flex flex-wrap gap-2">
                   <select
                     className="field w-auto flex-1"
@@ -304,7 +310,8 @@ function MemberSheet(p: {
               </section>
             ) : null}
 
-            <section className="flex flex-wrap gap-2 border-t border-rule pt-4">
+            <section className="flex flex-wrap items-center gap-2 border-t border-rule pt-4">
+              <Info k="members.archive" />
               {p.m.archivedOn ? (
                 <button
                   type="button"

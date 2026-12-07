@@ -9,6 +9,7 @@ import { listSessions } from "@/server/services/sessions";
 import { alertsForCouncil, computeCouncil, loadCouncilData } from "@/server/services/stats";
 import { Avatar } from "@/ui/avatar";
 import { arCount, fmtDay, fmtPct } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { ALERT_TEXT } from "@/ui/labels";
 import { EmptyState, Star } from "@/ui/ornament";
 import { Heatmap, StackBar } from "@/ui/viz";
@@ -95,6 +96,7 @@ export default async function CouncilOverview({
             {x.label}
           </Link>
         ))}
+        <Info k="dash.period" className="-ms-1" />
         <span className="eyebrow">
           {arCount(stats.completedSessions, "جلسة منجزة", "جلستان منجزتان", "جلسات منجزة", "جلسة منجزة")}
         </span>
@@ -137,7 +139,9 @@ export default async function CouncilOverview({
       {/* Heatmap */}
       <section className="card p-4 lg:col-span-3">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-display text-lg">خريطة المواظبة</h2>
+          <h2 className="font-display text-lg">
+            خريطة المواظبة <Info k="dash.heatmap" />
+          </h2>
           <span className="eyebrow">آخر {lastClosed.length} جلسات · الأقدم على اليمين</span>
         </div>
         {active.length && lastClosed.length ? (
@@ -149,7 +153,9 @@ export default async function CouncilOverview({
 
       {/* Alerts */}
       <section className="card p-4">
-        <h2 className="mb-2 font-display text-lg">التنبيهات</h2>
+        <h2 className="mb-2 font-display text-lg">
+          التنبيهات <Info k="dash.alerts" />
+        </h2>
         {alerts.length === 0 ? (
           <p className="text-sm text-ink-soft">لا تنبيهات — الحمد لله.</p>
         ) : (
@@ -179,7 +185,9 @@ export default async function CouncilOverview({
 
       {/* Distribution */}
       <section className="card p-4 lg:col-span-3">
-        <h2 className="mb-3 font-display text-lg">توزيع الحالات</h2>
+        <h2 className="mb-3 font-display text-lg">
+          توزيع الحالات <Info k="dash.distribution" />
+        </h2>
         <StackBar
           parts={[
             { label: "حاضر", value: stats.distribution.present, color: "var(--st-present)" },
@@ -204,7 +212,9 @@ export default async function CouncilOverview({
 
       {/* Honor top 3 */}
       <section className="card p-4">
-        <h2 className="mb-2 font-display text-lg">لوحة الشرف</h2>
+        <h2 className="mb-2 font-display text-lg">
+          لوحة الشرف <Info k="dash.honor" />
+        </h2>
         {board.length === 0 ? (
           <p className="text-sm text-ink-soft">تظهر بعد استيفاء الحد الأدنى من الجلسات.</p>
         ) : (

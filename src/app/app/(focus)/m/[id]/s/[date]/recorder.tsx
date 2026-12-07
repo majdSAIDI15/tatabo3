@@ -22,6 +22,7 @@ import type { AbsenceReason, Attendance, Memorization, Preparation, SessionStatu
 import { Avatar } from "@/ui/avatar";
 import { DayPickerButton } from "@/ui/day-picker";
 import { fmtDate, fmtHijri } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { MEMO, REASONS, SESSION_STATUS } from "@/ui/labels";
 import { Star } from "@/ui/ornament";
 import { OfflineBanner, useOnline } from "@/ui/pwa";
@@ -505,6 +506,7 @@ function RecorderInner(props: RecorderProps) {
           >
             غير المسجّلين <span className="num">{counts.rest}</span>
           </button>
+          <Info k="record.legend" />
         </div>
       </header>
 
@@ -568,12 +570,13 @@ function RecorderInner(props: RecorderProps) {
             <>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-ghost whitespace-nowrap px-3"
                 disabled={!canTap || counts.rest === 0}
                 onClick={() => bulk("all_present")}
               >
                 <CheckCircle size={20} /> الكل حاضر
               </button>
+              <Info k="record.allPresent" className="-ms-1.5" />
               {session.preparationEnabled ? (
                 <button
                   type="button"
@@ -584,10 +587,16 @@ function RecorderInner(props: RecorderProps) {
                   الكل محضّر
                 </button>
               ) : null}
+              {session.preparationEnabled ? (
+                <span className="-ms-1.5 hidden sm:inline">
+                  <Info k="record.allPrepared" />
+                </span>
+              ) : null}
               <div className="flex-1" />
+              <Info k="record.close" />
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary whitespace-nowrap px-3"
                 disabled={!canTap || status !== "open"}
                 onClick={() => setClosing(true)}
               >
@@ -597,6 +606,7 @@ function RecorderInner(props: RecorderProps) {
           ) : status === "closed" ? (
             <>
               <p className="flex-1 text-sm text-ink-soft">الجلسة مغلقة ومحتسبة في الإحصائيات.</p>
+              <Info k="record.reopen" />
               <button type="button" className="btn btn-ghost" onClick={reopen} disabled={!online}>
                 إعادة فتح للتعديل
               </button>

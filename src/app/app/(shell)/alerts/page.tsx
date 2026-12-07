@@ -3,6 +3,7 @@ import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { alertsFor } from "@/server/services/stats";
 import { fmtDay } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { ALERT_TEXT } from "@/ui/labels";
 import { EmptyState } from "@/ui/ornament";
 import { AckButton } from "./ack-button";
@@ -16,7 +17,9 @@ export default async function AlertsPage() {
   for (const it of items) byCouncil.set(it.council.id, [...(byCouncil.get(it.council.id) ?? []), it]);
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 md:px-8">
-      <h1 className="font-display text-3xl">التنبيهات</h1>
+      <h1 className="font-display text-3xl">
+        التنبيهات <Info k="alerts.ack" />
+      </h1>
       <p className="mb-5 text-sm text-ink-soft">تظهر للمسؤولين فقط داخل التطبيق، ولا تُرسل أي رسالة خارجية.</p>
       {items.length === 0 ? <EmptyState title="لا تنبيهات">كل شيء على ما يرام.</EmptyState> : null}
       <div className="space-y-5">

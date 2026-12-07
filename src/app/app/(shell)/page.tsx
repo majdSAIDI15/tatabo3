@@ -9,6 +9,7 @@ import { listSessions } from "@/server/services/sessions";
 import { alertsForCouncil, computeCouncil, loadCouncilData } from "@/server/services/stats";
 import { DayPicker } from "@/ui/day-picker";
 import { arCount, fmtDate, fmtDay, fmtHijri, fmtPct } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { SESSION_STATUS } from "@/ui/labels";
 import { EmptyState, Star } from "@/ui/ornament";
 import { Sparkline } from "@/ui/viz";
@@ -131,7 +132,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {/* To do */}
           {cards.some((c) => c.pending.length || c.alerts) ? (
             <section className="mt-3">
-              <h2 className="eyebrow mb-2">للمتابعة</h2>
+              <h2 className="eyebrow mb-2">
+                للمتابعة <Info k="today.followup" />
+              </h2>
               <ul className="card divide-y divide-rule">
                 {cards.flatMap((c) =>
                   c.pending.map((s) => (
@@ -176,7 +179,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
         {cards.length ? (
           <div className="card p-4">
-            <h2 className="mb-2 font-display text-lg">تسجيل جلسة</h2>
+            <h2 className="mb-2 font-display text-lg">
+              تسجيل جلسة <Info k="today.picker" />
+            </h2>
             <DayPicker
               councils={cards.map((c) => ({
                 id: c.council.id,

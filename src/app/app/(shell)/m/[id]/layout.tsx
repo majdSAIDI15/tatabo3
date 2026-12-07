@@ -3,6 +3,7 @@ import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { getCouncil } from "@/server/services/councils";
 import { DayPickerButton } from "@/ui/day-picker";
+import { Info } from "@/ui/info";
 import { CouncilTabs } from "./tabs";
 
 export default async function CouncilLayout({
@@ -38,6 +39,7 @@ export default async function CouncilLayout({
             className="btn btn-primary shrink-0 px-4"
           />
         ) : null}
+        {council.status === "active" ? <Info k="record.day" className="-ms-2" /> : null}
       </header>
       <CouncilTabs id={id} />
       <div className="mt-5">{children}</div>

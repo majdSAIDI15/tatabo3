@@ -7,6 +7,7 @@ import type { EvolutionPoint, Metric } from "@/domain/evolution";
 import type { CellStatus } from "@/domain/stats";
 import { Avatar } from "@/ui/avatar";
 import { fmtDay, fmtPct } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { LineChart } from "@/ui/line-chart";
 import { EmptyState } from "@/ui/ornament";
 import { Sparkline, StatusDot } from "@/ui/viz";
@@ -87,7 +88,9 @@ export function Evolution(p: {
       <section className="card grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div ref={chart} className="min-w-0 scroll-mt-4 p-4">
           <div className="mb-3 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
-            <h2 className="font-display text-lg">تطوّر {LABEL[m]}</h2>
+            <h2 className="font-display text-lg">
+              تطوّر {LABEL[m]} <Info k="dash.metrics" />
+            </h2>
             {person ? (
               <ul className="flex flex-wrap items-center gap-3 text-sm">
                 {lines.map((l) => (
@@ -172,7 +175,9 @@ export function Evolution(p: {
 
         <div className="flex min-w-0 flex-col border-t border-rule lg:border-s lg:border-t-0">
           <div className="flex items-center gap-2 px-3 pt-3 pb-2">
-            <h2 className="flex-1 font-display text-lg">حسب الشخص</h2>
+            <h2 className="flex-1 font-display text-lg">
+              حسب الشخص <Info k="dash.people" />
+            </h2>
             <button
               type="button"
               className="chip"

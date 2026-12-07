@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { addExtraSessionAction, sessionActionAction } from "@/app/actions/sessions";
 import type { SessionStatus } from "@/server/db/schema";
 import { fmtDate } from "@/ui/format";
+import { Info } from "@/ui/info";
 import { SESSION_STATUS } from "@/ui/labels";
 import { MonthGrid } from "@/ui/month-grid";
 import { Sheet } from "@/ui/sheet";
@@ -96,7 +97,9 @@ export function Calendar(p: {
       </section>
 
       <aside className="card h-fit p-4 text-sm">
-        <h3 className="mb-2 font-semibold">هذا الشهر</h3>
+        <h3 className="mb-2 font-semibold">
+          هذا الشهر <Info k="cal.legend" />
+        </h3>
         <ul className="space-y-1.5">
           {(Object.keys(SESSION_STATUS) as SessionStatus[]).map((k) => (
             <li key={k} className="flex items-center gap-2">
@@ -163,6 +166,7 @@ export function Calendar(p: {
                   >
                     تصنيفها عطلة
                   </button>
+                  <Info k="cal.holiday" className="self-center" />
                 </div>
               </div>
             ) : null}
@@ -208,6 +212,7 @@ export function Calendar(p: {
                 >
                   إضافة جلسة استثنائية
                 </button>
+                <Info k="cal.extra" className="self-center" />
               </div>
             ) : null}
             {error ? <p className="text-danger">{error}</p> : null}
