@@ -92,7 +92,9 @@ export function memberAlerts(
     const before = rate(cells.slice(-16, -4));
     if (recent !== null && before !== null) {
       const drop = Math.round((before - recent) * 100);
-      if (drop >= (opts.dropPoints ?? 25))
+      // A single absence after a perfect record is a 25-point drop: not yet a trend.
+      const recentAbsences = cells.slice(-4).filter((c) => c.status.startsWith("absent")).length;
+      if (drop >= (opts.dropPoints ?? 25) && recentAbsences >= 2)
         out.push({ key: key("member_drop"), rule: "member_drop", value: drop, ...base });
     }
   }
