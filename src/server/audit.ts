@@ -2,7 +2,6 @@ import "server-only";
 import type { Executor } from "./db/client";
 import { auditLog } from "./db/schema";
 import type { StaffActor } from "./permissions";
-import type { MemberActor } from "./services/membership";
 
 export interface AuditEntry {
   action: string;
@@ -32,14 +31,9 @@ export function diff(
 }
 
 /** Must be called with the transaction that performs the change (cahier §3.8). */
-export async function audit(
-  tx: Executor,
-  actor: StaffActor | MemberActor | "system",
-  entry: AuditEntry,
-  ip?: string,
-) {
+export async function audit(tx: Executor, actor: StaffActor | "system", entry: AuditEntry, ip?: string) {
   await tx.insert(auditLog).values({
-    actorType: actor === "system" ? "system" : actor.kind,
+    actorType: actor === "system" ? "system" : "staff",
     actorId: actor === "system" ? null : actor.id,
     actorName: actor === "system" ? null : actor.name,
     action: entry.action,

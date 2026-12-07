@@ -157,15 +157,33 @@ export const people = pgTable(
     id: id(),
     fullName: text("full_name").notNull(),
     phone: text("phone"),
-    /** Set when the person created an account (lower case, unique with the staff usernames). */
-    username: text("username"),
-    passwordHash: text("password_hash"),
     /** "preset:1" … "preset:10" (public/avatars), "upload:<version>" (table avatars), or null (initials). */
     avatar: text("avatar"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("people_username_uq").on(t.username)],
+  (t) => [index("people_name_idx").on(t.fullName)],
+);
+
+/**
+ * «رابط البطاقة»: a public link to one member's stats card (all their councils). Staff create, renew or stop it;
+ * the token is kept hashed for lookup and encrypted so the link can be shown again.
+ */
+export const cardLinks = pgTable(
+  "card_links",
+  {
+    id: id(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    tokenEnc: text("token_enc").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("card_links_token_uq").on(t.tokenHash), index("card_links_person_idx").on(t.personId)],
 );
 
 /** Uploaded profile photos, resized on the phone to 256 px (≈ 20 KB): small enough for Postgres. */
@@ -178,20 +196,6 @@ export const avatars = pgTable("avatars", {
   data: text("data").notNull(),
   updatedAt: updatedAt(),
 });
-
-export const memberSessions = pgTable(
-  "member_sessions",
-  {
-    id: id(),
-    personId: uuid("person_id")
-      .notNull()
-      .references(() => people.id, { onDelete: "cascade" }),
-    tokenHash: text("token_hash").notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [uniqueIndex("member_sessions_token_uq").on(t.tokenHash)],
-);
 
 export const memberships = pgTable(
   "memberships",

@@ -795,9 +795,6 @@ function MemberRow(p: {
           {p.editorName ? (
             <span className="shrink-0 text-[11px] text-accent">عدّلها: {p.editorName}</span>
           ) : null}
-          {rec.attendanceSource === "member" ? (
-            <span className="shrink-0 text-[11px] text-lapis">سجّل بنفسه</span>
-          ) : null}
           <SaveDot state={p.saving} />
           {rec.attendance === "present" && p.canTap ? (
             <button

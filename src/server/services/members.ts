@@ -1,11 +1,11 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm";
-import { compareArabic, isLikelyDuplicate, normalizeArabic } from "@/domain/arabic";
+import { compareArabic, isLikelyDuplicate } from "@/domain/arabic";
 import { type LocalDate, localDateIn } from "@/domain/time";
-import { avatarUrl } from "@/ui/avatar-url";
+import { avatarUrl, PRESETS } from "@/ui/avatar-url";
 import { audit, diff } from "../audit";
 import type { Db, Executor } from "../db/client";
-import { memberships, people } from "../db/schema";
+import { avatars, councils, memberships, people } from "../db/schema";
 import { assertCan, type StaffActor } from "../permissions";
 import { getCouncilRow, UserError } from "./common";
 
@@ -102,25 +102,37 @@ export async function addMember(
  */
 export async function peopleToAdd(db: Executor, councilId: string) {
   const rows = await db
-    .select({ id: people.id, fullName: people.fullName, username: people.username, avatar: people.avatar })
-    .from(people);
-  const here = await db
-    .select({ personId: memberships.personId, name: people.fullName, archivedOn: memberships.archivedOn })
-    .from(memberships)
-    .innerJoin(people, eq(people.id, memberships.personId))
-    .where(and(eq(memberships.councilId, councilId), isNull(memberships.deletedAt)));
-  const activeIds = new Set(here.filter((h) => !h.archivedOn).map((h) => h.personId));
-  const activeNames = new Set(here.filter((h) => !h.archivedOn).map((h) => normalizeArabic(h.name)));
-  const seen = new Set<string>();
-  const out: { id: string; fullName: string; username: string | null; avatar: string | null }[] = [];
-  for (const p of rows) {
-    const key = p.username ?? normalizeArabic(p.fullName);
-    if (seen.has(key) || activeIds.has(p.id)) continue;
-    if (!p.username && activeNames.has(normalizeArabic(p.fullName))) continue;
-    seen.add(key);
-    out.push({ ...p, avatar: avatarUrl(p.id, p.avatar) });
+    .select({
+      id: people.id,
+      fullName: people.fullName,
+      avatar: people.avatar,
+      councilId: memberships.councilId,
+      council: councils.name,
+      archivedOn: memberships.archivedOn,
+    })
+    .from(people)
+    .leftJoin(memberships, and(eq(memberships.personId, people.id), isNull(memberships.deletedAt)))
+    .leftJoin(councils, and(eq(councils.id, memberships.councilId), isNull(councils.deletedAt)));
+  const byPerson = new Map<
+    string,
+    { id: string; fullName: string; avatar: string | null; councils: string[]; here: boolean }
+  >();
+  for (const r of rows) {
+    const p = byPerson.get(r.id) ?? {
+      id: r.id,
+      fullName: r.fullName,
+      avatar: avatarUrl(r.id, r.avatar),
+      councils: [],
+      here: false,
+    };
+    if (r.councilId === councilId && !r.archivedOn) p.here = true;
+    else if (r.council && !r.archivedOn) p.councils.push(r.council);
+    byPerson.set(r.id, p);
   }
-  return out.sort((a, b) => compareArabic(a.fullName, b.fullName));
+  return [...byPerson.values()]
+    .filter((p) => !p.here)
+    .map(({ here: _, ...p }) => p)
+    .sort((a, b) => compareArabic(a.fullName, b.fullName));
 }
 
 /** Adds someone from `peopleToAdd`; a former member of this council comes back with their history. */
@@ -298,6 +310,48 @@ export async function purgeExpiredMembers(db: Db, before: Date) {
     .where(and(isNotNull(memberships.deletedAt), lt(memberships.deletedAt, before)))
     .returning({ id: memberships.id });
   return rows.length;
+}
+
+const MAX_PHOTO_BYTES = 300_000;
+
+/**
+ * A member's picture, set by the staff: "preset:<n>" (one of the drawn avatars), a photo as a data URL (resized
+ * in the browser), or "" to remove it.
+ */
+export async function setAvatar(db: Db, actor: StaffActor, membershipId: string, value: string) {
+  const { m } = await getMembership(db, membershipId);
+  assertCan(actor, "member.manage", m.councilId);
+  const me = { id: m.personId };
+  let avatar: string | null = null;
+  let photo: { mime: string; data: string } | null = null;
+  const preset = /^preset:(\d+)$/.exec(value);
+  const upload = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if (preset) {
+    if (Number(preset[1]) < 1 || Number(preset[1]) > PRESETS.length) throw new UserError("صورة غير معروفة");
+    avatar = value;
+  } else if (upload) {
+    const data = upload[2] as string;
+    if (Buffer.byteLength(data, "base64") > MAX_PHOTO_BYTES) throw new UserError("الصورة كبيرة جدًا");
+    photo = { mime: upload[1] as string, data };
+    avatar = `upload:${Date.now()}`;
+  } else if (value !== "") throw new UserError("صورة غير صالحة");
+  await db.transaction(async (tx) => {
+    if (photo)
+      await tx
+        .insert(avatars)
+        .values({ personId: me.id, ...photo })
+        .onConflictDoUpdate({ target: avatars.personId, set: { ...photo, updatedAt: new Date() } });
+    else await tx.delete(avatars).where(eq(avatars.personId, me.id));
+    await tx.update(people).set({ avatar, updatedAt: new Date() }).where(eq(people.id, me.id));
+    await audit(tx, actor, {
+      action: "member.avatar",
+      entity: "membership",
+      entityId: m.id,
+      councilId: m.councilId,
+      after: { avatar: avatar?.split(":")[0] ?? null },
+    });
+  });
+  return avatarUrl(me.id, avatar);
 }
 
 /** Move (archive here, join there) or copy (join there too). History stays with the original membership. */

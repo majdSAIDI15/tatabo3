@@ -2,7 +2,6 @@ import "server-only";
 import { and, asc, eq, gt, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { arrivalFromLateMinutes, classifyArrival } from "@/domain/attendance-rules";
 import { plannedSessions } from "@/domain/schedule";
-import { selfLocks } from "@/domain/self-entry";
 import { applyManual, canApply, canRecord, type ManualAction, timedTransition } from "@/domain/session-state";
 import {
   addDays,
@@ -21,13 +20,11 @@ import {
   councilSchedules,
   councils,
   type Memorization,
-  memberships,
   type Preparation,
   sessions,
 } from "../db/schema";
 import { assertCan, type StaffActor } from "../permissions";
 import { activeMembershipsOn, type CouncilRow, getCouncilRow, nextVersion, UserError } from "./common";
-import { type MemberActor, membershipsOf } from "./membership";
 
 const HORIZON_DAYS = 56;
 
@@ -87,7 +84,7 @@ export async function reconcileCouncil(
         .where(and(eq(sessions.id, s.id), eq(sessions.status, s.status)))
         .returning({ id: sessions.id });
       if (updated.length === 0) return; // someone else already moved it
-      // Only members filled in their own record: the others are unknown, not absent.
+      // Records imported or entered by members in an earlier version don't make the others absent.
       if (next === "closed" && byStaff > 0) await fillAbsences(tx, council, s, "auto", null);
       await audit(tx, "system", {
         action: next === "closed" ? "session.auto_close" : "session.pending",
@@ -372,13 +369,11 @@ export class ConflictError extends UserError {
 /** Opens a scheduled/pending session on its first record. */
 async function ensureRecordable(
   tx: Executor,
-  actor: StaffActor | MemberActor,
+  actor: StaffActor,
   s: SessionRow,
   council: CouncilRow,
   now: Date,
 ) {
-  // Members can complete their own record after the closing (`selfLocks` protects what was entered for them).
-  if (actor.kind === "member" && s.status === "closed") return;
   const today = localDateIn(now, council.timezone);
   if (!canRecord(s.status, s.localDate, today)) {
     throw new UserError(
@@ -391,7 +386,7 @@ async function ensureRecordable(
       .set({
         status: "open",
         openedAt: now,
-        openedBy: actor.kind === "staff" ? actor.id : null,
+        openedBy: actor.id,
         version: nextVersion,
         updatedAt: now,
       })
@@ -424,43 +419,9 @@ export async function writeRecord(
   return db.transaction((tx) => saveRecord(tx, actor, s, council, membershipId, patch, now));
 }
 
-/** A member fills in their own record, on any past or current session of a council they belong to. */
-export async function writeOwnRecord(
-  db: Db,
-  me: MemberActor,
-  sessionId: string,
-  patch: RecordPatch,
-  now = new Date(),
-): Promise<RecordRow> {
-  const s = await getSession(db, sessionId);
-  const council = await getCouncilRow(db, s.councilId);
-  return db.transaction(async (tx) => {
-    const m = (await membershipsOf(tx, me)).get(s.councilId);
-    if (!m || m.archivedOn || council.status !== "active") throw new UserError("لست عضوًا في هذا المجلس");
-    if (compareDates(m.joinedOn, s.localDate) > 0) {
-      // They were there before being registered.
-      await tx
-        .update(memberships)
-        .set({ joinedOn: s.localDate, updatedAt: now })
-        .where(eq(memberships.id, m.id));
-      await audit(tx, me, {
-        action: "member.update",
-        entity: "membership",
-        entityId: m.id,
-        councilId: s.councilId,
-        before: { joinedOn: m.joinedOn },
-        after: { joinedOn: s.localDate },
-      });
-    }
-    // The row must exist to be locked: a moderator may be recording this member at the same moment.
-    await tx.insert(attendanceRecords).values({ sessionId, membershipId: m.id }).onConflictDoNothing();
-    return saveRecord(tx, me, s, council, m.id, patch, now);
-  });
-}
-
 async function saveRecord(
   tx: Executor,
-  actor: StaffActor | MemberActor,
+  actor: StaffActor,
   s: SessionRow,
   council: CouncilRow,
   membershipId: string,
@@ -468,16 +429,13 @@ async function saveRecord(
   now: Date,
 ): Promise<RecordRow> {
   const sessionId = s.id;
-  const source = actor.kind === "member" ? ("member" as const) : ("manual" as const);
+  const source = "manual" as const;
   await ensureRecordable(tx, actor, s, council, now);
   const [before] = await tx
     .select()
     .from(attendanceRecords)
     .where(and(eq(attendanceRecords.sessionId, sessionId), eq(attendanceRecords.membershipId, membershipId)))
     .for("update");
-
-  if (actor.kind === "member" && selfLocks(before)[patch.kind])
-    throw new ConflictError("سجّلها المسؤول — اطلب منه تعديلها", before ?? null);
 
   let set: Partial<typeof attendanceRecords.$inferInsert>;
   if (patch.kind === "attendance") {

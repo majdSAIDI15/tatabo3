@@ -1,12 +1,12 @@
 /**
  * Rich demo data, to show everything the app can do: 6 councils, ~100 members, 20 weeks of history,
- * every kind of alert, a holiday, a pending session, a session open tonight, members who recorded themselves…
+ * every kind of alert, a holiday, a pending session, a session open tonight, member pictures…
  *
  *   Local:       npx tsx --env-file-if-exists=.env.local --conditions=react-server scripts/seed-demo.ts
  *   Production:  npx tsx --env-file=.env.neon --conditions=react-server scripts/seed-demo.ts
  *
  * Refuses to run when the database already has councils, unless --force (existing data is never changed).
- * Demo passwords: moderators "demo1234", members "1234".
+ * Demo password for the moderators: "demo1234". Members have no access: share their card links instead.
  */
 import { eq } from "drizzle-orm";
 import { plannedSessions } from "@/domain/schedule";
@@ -147,7 +147,6 @@ interface Member {
   personId: string;
   membershipId: string;
   profile: Profile;
-  account: boolean;
   joinedOn: LocalDate;
   archivedOn: LocalDate | null;
 }
@@ -159,7 +158,7 @@ function record(
   m: Member,
   s: { id: string; startLocalTime: string; memorizationEnabled: boolean; preparationEnabled: boolean },
   fromEnd: number,
-  opts: { councilSlump: boolean; modId: string; selfAllowed: boolean },
+  opts: { councilSlump: boolean; modId: string },
 ): Rec {
   const p = m.profile;
   let pAbs = { champion: 0, steady: 0.02, good: 0.05, irregular: 0.13 }[p as "steady"] ?? 0.04;
@@ -172,12 +171,11 @@ function record(
   if (p === "dropout") absent = fromEnd === 1 || fromEnd === 2 || (fromEnd > 2 && chance(0.08));
   if (p === "champion") absent = false;
 
-  const self = opts.selfAllowed && m.account && fromEnd < 3 && chance(0.45);
   const base: Rec = {
     sessionId: s.id,
     membershipId: m.membershipId,
-    attendanceSource: self ? "member" : "manual",
-    updatedBy: self ? null : opts.modId,
+    attendanceSource: "manual",
+    updatedBy: opts.modId,
   };
   if (absent) {
     const excused = chance(0.45);
@@ -223,9 +221,9 @@ function record(
     ...base,
     ...att,
     memorization: memo as Rec["memorization"],
-    memorizationSource: memo ? (self ? "member" : "manual") : null,
+    memorizationSource: memo ? "manual" : null,
     preparation: prep as Rec["preparation"],
-    preparationSource: prep ? (self ? "member" : "manual") : null,
+    preparationSource: prep ? "manual" : null,
   } as Rec;
 }
 
@@ -265,7 +263,6 @@ async function main() {
   const today = localDateIn(new Date(), TZ);
   const start = addDays(today, -140); // 20 weeks
   const now = new Date();
-  const hash = await hashPassword("1234");
   const modHash = await hashPassword("demo1234");
 
   // Moderators
@@ -287,26 +284,19 @@ async function main() {
   const [admin] = await db.select().from(staffUsers).where(eq(staffUsers.role, "super_admin"));
 
   // People: one row per name, shared by every council they belong to.
-  const personByName = new Map<string, { id: string; account: boolean }>();
-  async function person([name, username]: [string, string]) {
+  const personByName = new Map<string, { id: string }>();
+  async function person([name]: [string, string]) {
     const known = personByName.get(name);
     if (known) return known;
-    const account = chance(0.55);
     const [p] = await db
       .insert(people)
       .values({
         fullName: name,
-        ...(account
-          ? {
-              username,
-              passwordHash: hash,
-              avatar: chance(0.75) ? `preset:${1 + Math.floor(rand() * 10)}` : null,
-            }
-          : {}),
+        avatar: chance(0.45) ? `preset:${1 + Math.floor(rand() * 10)}` : null,
         createdAt: new Date(Date.now() - 140 * 86_400_000),
       })
       .returning({ id: people.id });
-    const out = { id: p?.id as string, account };
+    const out = { id: p?.id as string };
     personByName.set(name, out);
     return out;
   }
@@ -447,15 +437,14 @@ async function main() {
         personId: p.id,
         membershipId: m?.id as string,
         profile: (newcomer ? "good" : profs[i]) as Profile,
-        account: p.account,
         joinedOn,
         archivedOn,
       });
       audits.push({
-        actorType: p.account ? "member" : "staff",
-        actorId: p.account ? p.id : modId,
-        actorName: p.account ? entry[0] : spec.mods[0],
-        action: p.account ? "member.join" : "member.create",
+        actorType: "staff",
+        actorId: modId,
+        actorName: spec.mods[0],
+        action: "member.create",
         entity: "membership",
         entityId: m?.id ?? null,
         councilId: c.id,
@@ -469,7 +458,9 @@ async function main() {
       spec.slots.map((s) => ({ weekday: s.weekday, startTime: s.time, validFrom: from, validTo: to })),
       from,
       to,
-    ).filter((p) => zonedInstant(p.localDate, p.startLocalTime, tz).getTime() < now.getTime() - 2 * 3_600_000);
+    ).filter(
+      (p) => zonedInstant(p.localDate, p.startLocalTime, tz).getTime() < now.getTime() - 2 * 3_600_000,
+    );
     const rows = await db
       .insert(sessions)
       .values(
@@ -553,7 +544,7 @@ async function main() {
       const fromEnd = closed.length - 1 - k;
       for (const m of members) {
         if (s.localDate < m.joinedOn || (m.archivedOn && s.localDate > m.archivedOn)) continue;
-        const r = record(m, s, fromEnd, { councilSlump: !!spec.slump, modId, selfAllowed: !spec.archived });
+        const r = record(m, s, fromEnd, { councilSlump: !!spec.slump, modId });
         if (s.id === autoRow?.id && r.attendance === "absent") {
           Object.assign(r, {
             attendanceSource: "auto",
@@ -602,7 +593,7 @@ async function main() {
         const half = members.filter((m) => !m.archivedOn && m.joinedOn <= today).slice(0, 15);
         await db
           .insert(attendanceRecords)
-          .values(half.map((m) => record(m, live, 0, { councilSlump: false, modId, selfAllowed: true })));
+          .values(half.map((m) => record(m, live, 0, { councilSlump: false, modId })));
       }
     }
 
@@ -622,15 +613,14 @@ async function main() {
   const logins: (typeof loginLog.$inferInsert)[] = [];
   for (let d = 0; d < 7; d++)
     for (let i = 0; i < 6; i++) {
-      const member = chance(0.7);
       const ok = chance(0.9);
       logins.push({
-        kind: member ? "member" : "staff",
-        identifier: member ? pick(MEN)[1] : pick(["youssef", "mariem", "anas.mod", "admin"]),
+        kind: "staff",
+        identifier: pick(["youssef", "mariem", "anas.mod", "admin"]),
         success: ok,
         reason: ok ? null : "password",
         ip: `41.226.${Math.floor(rand() * 250)}.${Math.floor(rand() * 250)}`,
-        userAgent: member ? "Mozilla/5.0 (Linux; Android 14) Mobile" : "Mozilla/5.0 (Windows NT 10.0)",
+        userAgent: chance(0.6) ? "Mozilla/5.0 (Linux; Android 14) Mobile" : "Mozilla/5.0 (Windows NT 10.0)",
         at: new Date(Date.now() - d * 86_400_000 - Math.floor(rand() * 86_400_000)),
       });
     }
@@ -639,10 +629,6 @@ async function main() {
 
   console.log(`\nTerminé : ${personByName.size} personnes.`);
   console.log("Responsables : youssef / mariem / anas.mod — mot de passe demo1234");
-  const withAccount = (await db.select({ u: people.username }).from(people)).map((r) => r.u).filter(Boolean);
-  console.log(
-    `Membres avec compte (${withAccount.length}) : mot de passe 1234, par ex. ${withAccount.slice(0, 6).join(", ")}`,
-  );
 }
 
 function localTime(d: Date, tz: string) {

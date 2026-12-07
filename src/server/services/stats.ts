@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { type Alert, councilDropAlert, memberAlerts } from "@/domain/alerts";
 import {
   councilStats,
@@ -150,18 +150,12 @@ export async function ackAlert(db: Executor, actor: StaffActor, key: string) {
   await db.insert(alertAcks).values({ alertKey: key, userId: actor.id }).onConflictDoNothing();
 }
 
-/** Home page: listed councils plus the visitor's own ones, as aggregates, never a name (cahier §3.7). */
-export async function publicOverview(db: Db, mine: string[] = []) {
+/** Public page figures: aggregates of the listed councils only, never a name (cahier §3.7). */
+export async function publicOverview(db: Db) {
   const list = await db
     .select()
     .from(councils)
-    .where(
-      and(
-        isNull(councils.deletedAt),
-        eq(councils.status, "active"),
-        or(eq(councils.isPublic, true), inArray(councils.id, mine)),
-      ),
-    );
+    .where(and(isNull(councils.deletedAt), eq(councils.status, "active"), eq(councils.isPublic, true)));
   let members = 0;
   let completed = 0;
   let attended = 0;

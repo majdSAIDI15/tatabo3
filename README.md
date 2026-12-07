@@ -20,7 +20,7 @@ Comptes de démonstration :
 | Super admin | `admin` | `admin-majlis-2026` |
 | Responsable | `mod` | `mod-majlis-2026` |
 
-Les membres créent leur compte (nom d'utilisateur + mot de passe) sur la page d'accueil, puis rejoignent ou quittent les مجالس. Le même formulaire sert aux responsables.
+Les membres n'ont pas accès à l'application : l'admin et les responsables les créent et les ajoutent aux مجالس. Depuis la fiche d'un membre, « رابط البطاقة » crée un lien à lui envoyer vers sa carte de statistiques (hexagone).
 
 Mot de passe oublié : le super admin en définit un nouveau dans « الإدارة » → « المسؤولون ».
 

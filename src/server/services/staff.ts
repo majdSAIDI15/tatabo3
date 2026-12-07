@@ -4,7 +4,7 @@ import { audit } from "../audit";
 import { confirmPassword, normalizeUsername, revokeAllSessions } from "../auth/staff-core";
 import { hashPassword } from "../crypto";
 import type { Db } from "../db/client";
-import { councilModerators, people, staffUsers } from "../db/schema";
+import { councilModerators, staffUsers } from "../db/schema";
 import { assertCan, type StaffActor } from "../permissions";
 import { UserError } from "./common";
 
@@ -49,8 +49,7 @@ export async function createModerator(
     .select({ id: staffUsers.id })
     .from(staffUsers)
     .where(eq(staffUsers.username, username));
-  const [member] = await db.select({ id: people.id }).from(people).where(eq(people.username, username));
-  if (exists || member) throw new UserError("اسم المستخدم مستعمل مسبقًا");
+  if (exists) throw new UserError("اسم المستخدم مستعمل مسبقًا");
   return db.transaction(async (tx) => {
     const [u] = await tx
       .insert(staffUsers)

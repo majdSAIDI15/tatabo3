@@ -6,6 +6,7 @@ import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { assertCan } from "@/server/permissions";
 import { type Result, run, str } from "@/server/result";
+import { createCardLink, revokeCardLink } from "@/server/services/cards";
 import {
   addMember,
   addMembersBulk,
@@ -14,6 +15,7 @@ import {
   moveOrCopyMember,
   previewBulk,
   restoreMember,
+  setAvatar,
   setMemberArchived,
   trashMember,
   updateMember,
@@ -29,12 +31,14 @@ const path = (councilId: string) => revalidatePath(`/app/m/${councilId}`, "layou
 export async function addMemberAction(councilId: string, _: Result | null, fd: FormData): Promise<Result> {
   const actor = await requireStaff();
   return run(async () => {
-    await addMember(await getDb(), actor, councilId, {
+    const db = await getDb();
+    const m = await addMember(db, actor, councilId, {
       fullName: z.string().trim().min(2, "الاسم الكامل مطلوب").parse(str(fd, "fullName")),
       phone: str(fd, "phone"),
       adminNote: str(fd, "adminNote"),
       joinedOn: date.parse(str(fd, "joinedOn")) || null,
     });
+    if (str(fd, "avatar")) await setAvatar(db, actor, m.id, str(fd, "avatar"));
     path(councilId);
     return null;
   });
@@ -44,6 +48,36 @@ export async function addPersonAction(councilId: string, personId: string): Prom
   const actor = await requireStaff();
   return run(async () => {
     await addPerson(await getDb(), actor, councilId, z.uuid().parse(personId));
+    path(councilId);
+    return null;
+  });
+}
+
+export async function memberAvatarAction(
+  councilId: string,
+  membershipId: string,
+  value: string,
+): Promise<Result> {
+  const actor = await requireStaff();
+  return run(async () => {
+    await setAvatar(await getDb(), actor, z.uuid().parse(membershipId), z.string().max(400_000).parse(value));
+    path(councilId);
+    return null;
+  });
+}
+
+/** «رابط البطاقة»: create (or renew) or stop the member's card link. */
+export async function cardLinkAction(
+  councilId: string,
+  membershipId: string,
+  op: "create" | "revoke",
+): Promise<Result> {
+  const actor = await requireStaff();
+  return run(async () => {
+    const id = z.uuid().parse(membershipId);
+    const db = await getDb();
+    if (op === "create") await createCardLink(db, actor, id);
+    else await revokeCardLink(db, actor, id);
     path(councilId);
     return null;
   });

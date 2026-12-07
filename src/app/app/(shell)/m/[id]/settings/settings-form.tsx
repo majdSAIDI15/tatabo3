@@ -194,7 +194,7 @@ export function SettingsForm({ council: c, schedule, isSuper, moderators, staff 
           <Toggle
             name="isPublic"
             label="الظهور في قائمة المجالس"
-            hint="يراه الجميع في الصفحة الرئيسية ويمكنهم الانضمام إليه"
+            hint="يظهر في الصفحة العامة بأرقام مجمّعة، دون أي اسم"
             defaultChecked={c.isPublic}
           />
         </section>

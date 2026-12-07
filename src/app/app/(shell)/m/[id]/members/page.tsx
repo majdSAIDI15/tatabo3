@@ -1,6 +1,8 @@
+import { radarAxes } from "@/domain/radar";
 import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { can } from "@/server/permissions";
+import { cardTokens } from "@/server/services/cards";
 import { listCouncils } from "@/server/services/councils";
 import { listMembers, peopleToAdd } from "@/server/services/members";
 import { computeCouncil, loadCouncilData } from "@/server/services/stats";
@@ -25,6 +27,12 @@ export default async function MembersPage({
     canManage ? peopleToAdd(db, id) : [],
   ]);
   const { perMember } = computeCouncil(data);
+  const tokens = canManage
+    ? await cardTokens(
+        db,
+        members.map((m) => m.personId),
+      )
+    : new Map<string, string>();
   const byId = new Map(perMember.map((s) => [s.membershipId, s]));
   return (
     <MembersView
@@ -44,6 +52,8 @@ export default async function MembersPage({
           adminNote: m.adminNote,
           joinedOn: m.joinedOn,
           archivedOn: m.archivedOn,
+          axes: s ? radarAxes(s, data.council) : null,
+          cardToken: tokens.get(m.personId) ?? null,
           stats: s
             ? {
                 attendanceRate: s.attendanceRate,

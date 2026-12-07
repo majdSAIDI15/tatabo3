@@ -1,11 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDateIn, weekdayOf } from "@/domain/time";
-import { memberFromToken, memberLogin } from "@/server/auth/member";
 import { actorFromToken, login } from "@/server/auth/staff-core";
 import type { Db } from "@/server/db/client";
 import { attendanceRecords, auditLog, councils, sessions } from "@/server/db/schema";
 import { ForbiddenError, type StaffActor } from "@/server/permissions";
+import { cardTokens, createCardLink, resolveCardToken, revokeCardLink } from "@/server/services/cards";
 import { createCouncil, setSchedule } from "@/server/services/councils";
 import {
   addMember,
@@ -14,16 +14,9 @@ import {
   listMembers,
   peopleToAdd,
   previewBulk,
-} from "@/server/services/members";
-import {
-  identify,
-  joinCouncil,
-  leaveCouncil,
-  type MemberActor,
-  membershipsOf,
   setAvatar,
-  signup,
-} from "@/server/services/membership";
+  setMemberArchived,
+} from "@/server/services/members";
 import {
   addExtraSession,
   changesSince,
@@ -31,7 +24,6 @@ import {
   reconcileCouncil,
   sessionAction,
   undoMarkAllPresent,
-  writeOwnRecord,
   writeRecord,
 } from "@/server/services/sessions";
 import { createModerator, setStaffPassword } from "@/server/services/staff";
@@ -238,189 +230,69 @@ describe("permissions are enforced by services", () => {
   });
 });
 
-describe("members join and leave by themselves", () => {
-  const who = async (name: string, isNew = false): Promise<MemberActor> => {
-    const r = await identify(db, name, { isNew });
-    if (!("me" in r)) throw new Error(`suggestions: ${r.suggestions}`);
-    return r.me;
-  };
-  const names = async (archived = false) =>
-    (await listMembers(db, councilId, { archived })).map((m) => m.fullName);
-
-  it("recognizes a member added by a moderator, whatever the spelling", async () => {
-    const m = await addMember(db, admin, councilId, { fullName: "أحمد بن علي" });
-    const me = await who(" احمد  بن علي ");
-    expect((await membershipsOf(db, me)).get(councilId)?.id).toBe(m.id);
-    // A partial name offers the known ones instead of creating a duplicate.
-    expect(await identify(db, "أحمد")).toEqual({ suggestions: ["أحمد بن علي"] });
-    expect((await who("أحمد", true)).id).not.toBe(me.id);
+describe("members are managed by the staff", () => {
+  it("lists everyone who can be added, with their other councils, and adds them in one tap", async () => {
+    const other = await createCouncil(db, admin, {
+      name: "مجلس الهدى",
+      timezone: TZ,
+      defaultStartTime: "10:00",
+      lateThresholdMin: 10,
+      moderatorIds: [],
+      schedule: [],
+    });
+    const m = await addMember(db, admin, other.id, { fullName: "سالم" });
+    await addMember(db, admin, councilId, { fullName: "حاضر مسبقًا" });
+    const list = await peopleToAdd(db, councilId);
+    expect(list.map((x) => [x.fullName, x.councils])).toEqual([["سالم", ["مجلس الهدى"]]]);
+    await addPerson(db, mod, councilId, m.personId);
+    expect(await peopleToAdd(db, councilId)).toEqual([]);
+    await expect(addPerson(db, mod, councilId, m.personId)).rejects.toThrow(/مسبقًا/);
+    // A former member comes back with their history.
+    const [here] = (await listMembers(db, councilId)).filter((x) => x.fullName === "سالم");
+    await setMemberArchived(db, mod, here!.id, today());
+    await addPerson(db, mod, councilId, m.personId);
+    expect((await listMembers(db, councilId)).find((x) => x.fullName === "سالم")?.id).toBe(here!.id);
   });
 
-  it("joins once, leaves, and comes back with the same history", async () => {
-    const me = await who("سالم الجديد", true);
-    await Promise.all([joinCouncil(db, me, councilId), joinCouncil(db, me, councilId)]);
-    expect(await names()).toEqual(["سالم الجديد"]);
-    const before = (await membershipsOf(db, me)).get(councilId);
-
-    await leaveCouncil(db, me, councilId);
-    expect(await names()).toEqual([]);
-    expect(await names(true)).toEqual(["سالم الجديد"]);
-
-    await joinCouncil(db, me, councilId);
-    expect((await membershipsOf(db, me)).get(councilId)).toMatchObject({ id: before?.id, archivedOn: null });
-    const log = await db.select().from(auditLog).where(eq(auditLog.actorType, "member"));
-    expect(log.map((l) => l.action).sort()).toEqual(["member.join", "member.join", "member.leave"]);
-  });
-
-  it("leaving before the session is no absence, leaving after being recorded keeps the record", async () => {
-    const { members, s } = await setupSession(0, 2);
-    await writeRecord(db, mod, s.id, members[0]!.id, { kind: "attendance", attendance: "present" });
-    await leaveCouncil(db, await who("عضو 0"), councilId);
-    await leaveCouncil(db, await who("عضو 1"), councilId);
-    await sessionAction(db, mod, s.id, "close");
-    const { perMember } = computeCouncil(await loadCouncilData(db, councilId));
-    const of = (i: number) => perMember.find((p) => p.membershipId === members[i]!.id);
-    expect(of(0)).toMatchObject({ counted: 1, present: 1 });
-    expect(of(1)).toMatchObject({ counted: 0 });
-  });
-
-  describe("and record themselves", () => {
-    const present = { kind: "attendance", attendance: "present" } as const;
-    const absent = { kind: "attendance", attendance: "absent" } as const;
-
-    it("can change what they entered, never what a moderator entered; moderators change anything", async () => {
-      const { members, s } = await setupSession(0, 2);
-      const me = await who("عضو 0");
-      const id = members[0]!.id;
-      expect(await writeOwnRecord(db, me, s.id, absent)).toMatchObject({ attendanceSource: "member" });
-      await writeOwnRecord(db, me, s.id, present);
-      await writeOwnRecord(db, me, s.id, { kind: "memorization", value: "needs_review" });
-
-      // The moderator rates the preparation: it locks, and so does the attendance that could clear it.
-      await writeRecord(db, mod, s.id, id, { kind: "preparation", value: "not_prepared" });
-      await expect(writeOwnRecord(db, me, s.id, { kind: "preparation", value: "prepared" })).rejects.toThrow(
-        /المسؤول/,
-      );
-      await expect(writeOwnRecord(db, me, s.id, absent)).rejects.toThrow(/المسؤول/);
-      // The member's own rating is still theirs, until a moderator changes it.
-      await writeOwnRecord(db, me, s.id, { kind: "memorization", value: "mastered" });
-      await writeRecord(db, mod, s.id, id, { kind: "memorization", value: "not_memorized" });
-      await expect(writeOwnRecord(db, me, s.id, { kind: "memorization", value: "mastered" })).rejects.toThrow(
-        /المسؤول/,
-      );
-      expect(await writeRecord(db, mod, s.id, id, absent)).toMatchObject({ attendance: "absent" });
-    });
-
-    it("only for themselves, in their councils, and never in the future", async () => {
-      const { s } = await setupSession(0, 1);
-      await expect(writeOwnRecord(db, await who("غريب", true), s.id, present)).rejects.toThrow(/لست عضوًا/);
-      const next = await addExtraSession(db, mod, councilId, addDays(today(), 3), "18:30");
-      await expect(writeOwnRecord(db, await who("عضو 0"), next.id, present)).rejects.toThrow(/لا يمكن/);
-    });
-
-    it("one member's entry never makes the others absent, and they can still fill theirs in", async () => {
-      const { members, s } = await setupSession(3, 2);
-      await reconcileCouncil(db, councilId, { force: true });
-      await writeOwnRecord(db, await who("عضو 0"), s.id, present);
-      await reconcileCouncil(db, councilId, { force: true, now: new Date(Date.now() + 6 * 3_600_000) });
-      const stats = async () => {
-        const { perMember, stats: c } = computeCouncil(await loadCouncilData(db, councilId));
-        return [
-          c.completedSessions,
-          ...members.map((m) => perMember.find((p) => p.membershipId === m.id)?.counted),
-        ];
-      };
-      expect(await stats()).toEqual([1, 1, 0]);
-      await writeOwnRecord(db, await who("عضو 1"), s.id, present);
-      expect(await stats()).toEqual([1, 1, 1]);
-    });
-
-    it("works for a day before they were registered", async () => {
-      const s = await addExtraSession(db, mod, councilId, addDays(today(), -7), "18:30");
-      const me = await who("سالم الجديد", true);
-      await joinCouncil(db, me, councilId);
-      await writeOwnRecord(db, me, s.id, present);
-      expect((await membershipsOf(db, me)).get(councilId)?.joinedOn).toBe(s.localDate);
-    });
-  });
-
-  describe("with an account", () => {
-    const account = { username: "Anas", password: "1234" };
-
-    it("signs up, takes over the record a moderator made, and signs in", async () => {
-      const m = await addMember(db, admin, councilId, { fullName: "أنس الشريف" });
-      // A partial name first asks "is this you?".
-      expect(await signup(db, { ...account, fullName: "أنس" })).toEqual({ suggestions: ["أنس الشريف"] });
-      const r = await signup(db, { ...account, fullName: "انس الشريف" });
-      if (!("me" in r)) throw new Error("expected an account");
-      expect((await membershipsOf(db, r.me)).get(councilId)?.id).toBe(m.id);
-
-      expect(await memberLogin(db, "anas", "wrong")).toBeNull();
-      const ok = await memberLogin(db, " ANAS ", "1234");
-      expect((await memberFromToken(db, ok?.token ?? ""))?.id).toBe(r.me.id);
-      // The same record can't be taken twice, and usernames are unique across members and staff.
-      await expect(signup(db, { ...account, fullName: "آخر" })).rejects.toThrow(/مستعمل/);
-      await expect(signup(db, { fullName: "x", username: "MOD", password: "1234" })).rejects.toThrow(
-        /مستعمل/,
-      );
-      const again = await signup(db, { fullName: "أنس الشريف", username: "anas2", password: "1234" });
-      expect("me" in again && again.me.id).not.toBe(r.me.id);
-    });
-
-    it("someone else's homonym account never shows their memberships", async () => {
-      await addMember(db, admin, councilId, { fullName: "محمد علي" });
-      const first = await signup(db, { fullName: "محمد علي", username: "m1", password: "1234" });
-      const second = await signup(db, {
-        fullName: "محمد علي",
-        username: "m2",
-        password: "1234",
-        isNew: true,
-      });
-      if (!("me" in first) || !("me" in second)) throw new Error("expected accounts");
-      expect((await membershipsOf(db, first.me)).size).toBe(1);
-      expect((await membershipsOf(db, second.me)).size).toBe(0);
-    });
-
-    it("picks one of the drawn avatars or uploads a photo, shown wherever the name is", async () => {
-      await addMember(db, admin, councilId, { fullName: "نور" });
-      const png =
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-      const r = await signup(db, { fullName: "نور", username: "nour", password: "1234", avatar: "preset:3" });
-      if (!("me" in r)) throw new Error("expected an account");
-      expect(r.me.avatar).toBe("/avatars/3.svg");
-      expect((await listMembers(db, councilId))[0]?.avatar).toBe("/avatars/3.svg");
-      const url = await setAvatar(db, r.me, png);
-      expect(url?.startsWith(`/api/avatar/${r.me.id}?v=`)).toBe(true);
-      const { memberships } = await loadCouncilData(db, councilId);
-      expect(memberships[0]?.avatar).toBe(url);
-      await expect(setAvatar(db, r.me, "preset:11")).rejects.toThrow(/غير معروفة/);
-      await expect(setAvatar(db, r.me, "data:text/html;base64,PGgxPg==")).rejects.toThrow(/غير صالحة/);
-      expect(await setAvatar(db, r.me, "")).toBeNull();
-    });
-
-    it("moderators see everyone they can add, and add them in one tap", async () => {
-      await signup(db, { fullName: "سالم", username: "salem", password: "1234" });
-      await addMember(db, admin, councilId, { fullName: "حاضر مسبقًا" });
-      const list = await peopleToAdd(db, councilId);
-      expect(list.map((x) => [x.fullName, x.username])).toEqual([["سالم", "salem"]]);
-      await addPerson(db, mod, councilId, list[0]!.id);
-      expect(await peopleToAdd(db, councilId)).toEqual([]);
-      await expect(addPerson(db, mod, councilId, list[0]!.id)).rejects.toThrow(/مسبقًا/);
-    });
-  });
-
-  it("refuses to join an unlisted or archived council", async () => {
-    const me = await who("سالم الجديد", true);
-    await db.update(councils).set({ isPublic: false }).where(eq(councils.id, councilId));
-    await expect(joinCouncil(db, me, councilId)).rejects.toThrow(/غير متاح/);
-    await db.update(councils).set({ isPublic: true, status: "archived" }).where(eq(councils.id, councilId));
-    await expect(joinCouncil(db, me, councilId)).rejects.toThrow(/غير متاح/);
+  it("sets a drawn avatar or a photo, shown wherever the name is", async () => {
+    const m = await addMember(db, admin, councilId, { fullName: "نور" });
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    expect(await setAvatar(db, mod, m.id, "preset:3")).toBe("/avatars/3.svg");
+    expect((await listMembers(db, councilId))[0]?.avatar).toBe("/avatars/3.svg");
+    const url = await setAvatar(db, mod, m.id, png);
+    expect(url?.startsWith(`/api/avatar/${m.personId}?v=`)).toBe(true);
+    expect((await loadCouncilData(db, councilId)).memberships[0]?.avatar).toBe(url);
+    await expect(setAvatar(db, mod, m.id, "preset:11")).rejects.toThrow(/غير معروفة/);
+    await expect(setAvatar(db, mod, m.id, "data:text/html;base64,PGgxPg==")).rejects.toThrow(/غير صالحة/);
+    const stranger = withCouncils(
+      await makeStaff(db, "moderator", "stranger"),
+      "00000000-0000-0000-0000-000000000000",
+    );
+    await expect(setAvatar(db, stranger, m.id, "preset:1")).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await setAvatar(db, mod, m.id, "")).toBeNull();
   });
 
   it("flags likely duplicates in a pasted list", async () => {
     await addMember(db, admin, councilId, { fullName: "أحمد بن علي" });
-    const preview = await previewBulk(db, councilId, "احمد بن علي\nيوسف\n يوسف ");
+    const preview = await previewBulk(db, councilId, ["احمد بن علي", "يوسف", " يوسف "].join("\n"));
     expect(preview.map((p) => p.duplicateOf)).toEqual(["أحمد بن علي", null, "يوسف"]);
+  });
+
+  it("shares a member's card by link, renewed or stopped by the staff", async () => {
+    const m = await addMember(db, admin, councilId, { fullName: "عمر" });
+    const first = await createCardLink(db, mod, m.id);
+    const card = await resolveCardToken(db, first.token);
+    expect(card?.person.name).toBe("عمر");
+    expect(card?.memberships.map((x) => x.council.name)).toEqual(["مجلس النور"]);
+    expect((await cardTokens(db, [m.personId])).get(m.personId)).toBe(first.token);
+    // A new link replaces the old one; stopping it leaves none.
+    const second = await createCardLink(db, mod, m.id);
+    expect(await resolveCardToken(db, first.token)).toBeNull();
+    expect((await resolveCardToken(db, second.token))?.person.name).toBe("عمر");
+    await revokeCardLink(db, mod, m.id);
+    expect(await resolveCardToken(db, second.token)).toBeNull();
+    expect((await cardTokens(db, [m.personId])).size).toBe(0);
   });
 });
 
