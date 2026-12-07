@@ -5,7 +5,7 @@
  *   Local:       npx tsx --env-file-if-exists=.env.local --conditions=react-server scripts/seed-demo.ts
  *   Production:  npx tsx --env-file=.env.neon --conditions=react-server scripts/seed-demo.ts
  *
- * Refuses to run when the database already has councils. Keeps existing accounts (the super admin).
+ * Refuses to run when the database already has councils, unless --force (existing data is never changed).
  * Demo passwords: moderators "demo1234", members "1234".
  */
 import { eq } from "drizzle-orm";
@@ -255,7 +255,8 @@ interface Spec {
 
 async function main() {
   const db = await getDb();
-  if ((await db.select({ id: councils.id }).from(councils)).length) {
+  // --force: add the demo next to councils that already exist (they are left untouched).
+  if (!process.argv.includes("--force") && (await db.select({ id: councils.id }).from(councils)).length) {
     console.log(
       "Cette base a déjà des مجالس : rien n'est ajouté (le script ne mélange pas démo et vraies données).",
     );
