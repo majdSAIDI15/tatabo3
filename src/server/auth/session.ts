@@ -38,7 +38,7 @@ export const currentStaff = cache(async (): Promise<StaffActor | null> => {
 /** For pages: redirects to the login page when not signed in, 403 page when not allowed. */
 export async function requireStaff(action?: Action, councilId?: string): Promise<StaffActor> {
   const actor = await currentStaff();
-  if (!actor) redirect("/login");
+  if (!actor) redirect("/");
   if (action) {
     try {
       assertCan(actor, action, councilId);

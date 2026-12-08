@@ -114,7 +114,6 @@ export type CouncilSettings = Partial<
     | "autoCloseHours"
     | "memorizationEnabled"
     | "preparationEnabled"
-    | "isPublic"
     | "absenceAlertStreak"
     | "leaderboardMinSessions"
     | "leaderboardBelowMinMode"

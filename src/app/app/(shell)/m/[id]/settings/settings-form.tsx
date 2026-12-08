@@ -85,7 +85,6 @@ interface Props {
     autoCloseHours: number;
     memorizationEnabled: boolean;
     preparationEnabled: boolean;
-    isPublic: boolean;
     absenceAlertStreak: number;
     leaderboardMinSessions: number;
     leaderboardBelowMinMode: "hide" | "vs_total";
@@ -191,12 +190,6 @@ export function SettingsForm({ council: c, schedule, isSuper, moderators, staff 
             defaultChecked={c.memorizationEnabled}
           />
           <Toggle name="preparationEnabled" label="متابعة التحضير" defaultChecked={c.preparationEnabled} />
-          <Toggle
-            name="isPublic"
-            label="الظهور في قائمة المجالس"
-            hint="يظهر في الصفحة العامة بأرقام مجمّعة، دون أي اسم"
-            defaultChecked={c.isPublic}
-          />
         </section>
 
         <section className="card grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">

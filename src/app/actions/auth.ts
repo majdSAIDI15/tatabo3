@@ -18,5 +18,5 @@ export async function logoutAction() {
   const token = await staffToken();
   if (token) await logout(await getDb(), token);
   await clearStaffCookie();
-  redirect("/login");
+  redirect("/");
 }

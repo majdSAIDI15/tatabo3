@@ -85,7 +85,6 @@ export async function updateSettingsAction(
       description: parsed.description?.trim() || null,
       memorizationEnabled: fd.get("memorizationEnabled") === "on",
       preparationEnabled: fd.get("preparationEnabled") === "on",
-      isPublic: fd.get("isPublic") === "on",
     });
     await setSchedule(db, actor, councilId, parseSchedule(fd));
     revalidatePath(`/app/m/${councilId}`, "layout");

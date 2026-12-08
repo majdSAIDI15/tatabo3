@@ -53,10 +53,7 @@ export default async function CouncilsPage({
               href={`/app/m/${c.id}`}
               className="card group block p-5 transition-colors hover:border-primary"
             >
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="font-display text-xl group-hover:text-primary">{c.name}</h2>
-                <span className="eyebrow shrink-0">{c.isPublic ? "معلن" : "خاص"}</span>
-              </div>
+              <h2 className="font-display text-xl group-hover:text-primary">{c.name}</h2>
               <div className="mt-4 flex items-end justify-between">
                 <div>
                   <div className="num font-display text-3xl leading-none">{fmtPct(stats.attendanceRate)}</div>

@@ -149,36 +149,3 @@ export async function alertsFor(db: Db, actor: StaffActor) {
 export async function ackAlert(db: Executor, actor: StaffActor, key: string) {
   await db.insert(alertAcks).values({ alertKey: key, userId: actor.id }).onConflictDoNothing();
 }
-
-/** Public page figures: aggregates of the listed councils only, never a name (cahier §3.7). */
-export async function publicOverview(db: Db) {
-  const list = await db
-    .select()
-    .from(councils)
-    .where(and(isNull(councils.deletedAt), eq(councils.status, "active"), eq(councils.isPublic, true)));
-  let members = 0;
-  let completed = 0;
-  let attended = 0;
-  let counted = 0;
-  const items = [];
-  for (const c of list) {
-    const data = await loadCouncilData(db, c.id);
-    const { active, perMember, stats } = computeCouncil(data);
-    members += active.length;
-    completed += stats.completedSessions;
-    for (const s of perMember) {
-      attended += s.present + s.late;
-      counted += s.counted;
-    }
-    items.push({ council: data.council, today: data.today, members: active.length, stats });
-  }
-  return {
-    councils: items,
-    totals: {
-      councils: list.length,
-      members,
-      completed,
-      attendanceRate: counted ? attended / counted : null,
-    },
-  };
-}

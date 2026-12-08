@@ -20,9 +20,7 @@ export default async function CouncilLayout({
     <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-7">
       <header className="mb-4 flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <p className="eyebrow">
-            {council.status === "archived" ? "مجلس مؤرشف" : council.isPublic ? "مجلس معلن" : "مجلس خاص"}
-          </p>
+          {council.status === "archived" ? <p className="eyebrow">مجلس مؤرشف</p> : null}
           <h1 className="font-display text-2xl leading-tight md:text-3xl">{council.name}</h1>
           {council.description ? (
             <p className="truncate text-sm text-ink-soft">{council.description}</p>

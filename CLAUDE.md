@@ -37,7 +37,8 @@ src/domain/   pure TS, no I/O, unit-tested: stats.ts (every formula of cahier §
               schedule.ts, attendance-rules.ts, alerts.ts, arabic.ts (search normalization), time.ts (timezones)
 src/server/   db/ (schema.ts; client.ts = Neon when DATABASE_URL is set, else PGlite), auth/ (custom: staff-core,
               lockout), permissions.ts (can/assertCan, single source of truth), audit.ts, services/* (all mutations)
-src/app/      routes only. (public)/: home (aggregates, no names), /c/[token] member card links, /s/[token] council share pages. (auth)/: login.
+src/app/      routes only. (auth)/: the home page `/` is the login page (/login redirects to it). (public)/: /c/[token] member card links,
+              /s/[token] council share pages.
               app/(shell)/: pages with the nav. app/(focus)/: full-screen recording screen. print/: A4 views (PDF via the
               browser). api/: recording endpoints, Excel export, backup, daily cron. actions/: server actions.
 src/ui/       design system: viz.tsx (hand-made SVG charts), sheet.tsx (React Aria bottom sheet), labels.ts, format.ts
@@ -57,7 +58,7 @@ Rules that span files:
   - When a past day is opened late, its auto-close delay runs from that opening, not from the session's start (`autoDeadline`).
   - Members registered after that day are offered on the recording screen; adding them moves their join date back (`backdateMembers`).
 - **The council dashboard** (`(shell)/m/[id]/page.tsx` + `evolution.tsx`) shows one measure at a time, the council against one selected member. «النتيجة العامة» (`overallScore` in `domain/evolution.ts`) is the average of attendance, memorization and preparation over the modules that are on; it is the default measure and is also shown on the member card. Each point of `domain/evolution.ts` averages the last 4 sessions, because one session is only 0% or 100% for a member.
-- **Statistics are computed in TypeScript** (`domain/stats.ts`) from the loaded rows, never in SQL. The app, the exports, the member card and the public page share one implementation. Only `closed` sessions count.
+- **Statistics are computed in TypeScript** (`domain/stats.ts`) from the loaded rows, never in SQL. The app, the exports, the member card and the share pages share one implementation. Only `closed` sessions count.
 - **Members have no access to the app, by the owner's explicit choice.** The super admin and the moderators create members (by name, with a photo or a drawn avatar) and add them to councils; members don't log in, sign up, join or record anything. Don't add member accounts or member codes back.
   - Moderators add someone who is already in another council by searching everyone (`peopleToAdd`, `addPerson`), or create a new person by name.
   - Same-name `people` rows are one person for the search list, because adding the same name to two councils creates two rows.
@@ -67,7 +68,7 @@ Rules that span files:
 - **Never change `APP_SECRET` after launch**: it encrypts the share links and the card links.
 - **Staff login is username + password only, by the owner's explicit choice** ("pas besoin de sécurité"). This overrides the spec: no second factor, no lockout on login, no email anywhere. Don't add them back. The super admin sets and changes passwords in the moderators screen.
 - **The only lockout left** is on the password asked before a permanent deletion: 5 failures lock for 15 min, and the lock doubles on each repeat.
-- **Dignity principle:** other members' names are never listed on public pages (the name box only suggests up to 5 names similar to what was typed). A card link shows only that member's stats, and the honor board shows only the top of the ranking.
+- **Dignity principle:** other members' names are never listed on public pages. A card link shows only that member's stats, and the honor board shows only the top of the ranking.
 - **Help bubbles:** unclear tabs and buttons carry an «ⓘ» (`<Info k=… />` from `ui/info.tsx`). It opens on mouse hover or on tap. All texts live in `ui/help.ts`: add new ones there, not inline.
 - **Styling:**
   - Tailwind v4 tokens live in `globals.css` (`--paper`, `--ink`, `--primary`, the status colours…).
@@ -97,9 +98,9 @@ Hard constraints:
 | Role | Login | Scope |
 |---|---|---|
 | Super Admin | Username and password | Everything: creates, archives and deletes councils; manages moderator accounts and assignments; data import; audit and login logs; trash restore; cross-council comparison. |
-| Moderator | Username and password | Only the councils assigned to them (many-to-many in both directions). Manages members, schedule, recording, council settings, public visibility and share links. **Cannot** create or delete councils, and **cannot** manage moderator accounts. |
+| Moderator | Username and password | Only the councils assigned to them (many-to-many in both directions). Manages members, schedule, recording, council settings and share links. **Cannot** create or delete councils, and **cannot** manage moderator accounts. |
 | Member | None | No access. The staff can send them a link to their own stats card (hexagon), which shows nothing about other members. |
-| Public visitor | None | Aggregate stats for councils marked public only, with no names or personal data. Can open the council share links and member card links they were given. |
+| Public visitor | None | Sees only the login page at `/`. Can open the council share links and member card links they were given. |
 
 Dignity principle: lists of absences, lateness, and memorization or preparation shortfalls are visible only to the Super Admin and to that council's moderators.
 
@@ -149,7 +150,7 @@ Dignity principle: lists of absences, lateness, and memorization or preparation 
 
 ## Other required features
 
-- **Public page:** aggregate stats for public councils (number of councils, total members, completed sessions, attendance rates, meeting times). No names, no sign-up.
+- **Public page:** dropped by the owner. The home page `/` is the staff login page (a logged-in staff member is sent to `/app`). The `councils.is_public` column is kept but no longer used or shown.
 - **Share links:** a link per council that shows only the sections the moderator picks (stats, leaderboard or calendar). The link can be revoked or regenerated, has a QR code and a copy button.
 - **Reports:** session, monthly, quarterly and yearly reports, per council or per member, plus an all-councils report for the Super Admin. All export to PDF and Excel with correct Arabic RTL.
 - **Dashboards:** a heatmap of member attendance across sessions, with filters by period, member and status. The Super Admin also sees a cross-council comparison: growth and dropout, and the best days and times.
