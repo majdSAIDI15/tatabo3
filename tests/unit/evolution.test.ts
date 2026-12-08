@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evolution } from "@/domain/evolution";
+import { evolution, overallScore } from "@/domain/evolution";
 import { indexRecords, type StatRecord, type StatSession } from "@/domain/stats";
 
 const session = (n: number, status: StatSession["status"] = "closed"): StatSession => ({
@@ -45,5 +45,17 @@ describe("evolution over time", () => {
       indexRecords([rec(1, "a", "present")]),
     );
     expect(council).toHaveLength(1);
+  });
+});
+
+describe("overall score", () => {
+  it("averages the measures of the modules that are on", () => {
+    const r = { attendance: 0.9, memorization: 0.6, preparation: 0.75 };
+    const all = { memorizationEnabled: true, preparationEnabled: true };
+    expect(overallScore(r, all)).toBeCloseTo(0.75);
+    expect(overallScore(r, { memorizationEnabled: false, preparationEnabled: true })).toBeCloseTo(0.825);
+    // Nothing rated yet: only what exists counts.
+    expect(overallScore({ attendance: 0.8, memorization: null, preparation: null }, all)).toBeCloseTo(0.8);
+    expect(overallScore({ attendance: null, memorization: null, preparation: null }, all)).toBeNull();
   });
 });

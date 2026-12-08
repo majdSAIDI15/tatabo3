@@ -8,8 +8,29 @@ import {
 } from "./stats";
 import { compareDates, type LocalDate } from "./time";
 
-export const METRICS = ["attendance", "memorization", "preparation"] as const;
-export type Metric = (typeof METRICS)[number];
+/** What is counted session by session. */
+export const MEASURES = ["attendance", "memorization", "preparation"] as const;
+export type Measure = (typeof MEASURES)[number];
+/** What can be shown: the three measures, and «النتيجة», which sums them up. */
+export type Metric = Measure | "score";
+
+export interface Modules {
+  memorizationEnabled: boolean;
+  preparationEnabled: boolean;
+}
+
+/**
+ * «النتيجة العامة»: the average of attendance, memorization and preparation, counting only the modules that are on
+ * (and that have something to measure). One number to compare members and to follow over time.
+ */
+export function overallScore(r: Record<Measure, number | null>, modules: Modules): number | null {
+  const parts = [
+    r.attendance,
+    modules.memorizationEnabled ? r.memorization : null,
+    modules.preparationEnabled ? r.preparation : null,
+  ].filter((v): v is number => v !== null);
+  return parts.length ? parts.reduce((a, v) => a + v, 0) / parts.length : null;
+}
 
 /** Rates at one session, averaged over that session and the ones just before it. */
 export interface EvolutionPoint extends Record<Metric, number | null> {
@@ -19,7 +40,7 @@ export interface EvolutionPoint extends Record<Metric, number | null> {
 /** A single session gives a member 0% or 100%; the last four together show a direction. */
 export const EVOLUTION_WINDOW = 4;
 
-type Tally = Record<Metric, [good: number, total: number]>;
+type Tally = Record<Measure, [good: number, total: number]>;
 
 /** The same counting rules as every other figure: `memberStats` on one session. */
 function tally(s: MemberStats): Tally {
@@ -30,19 +51,19 @@ function tally(s: MemberStats): Tally {
   };
 }
 
-function rolling(dates: LocalDate[], tallies: Tally[][]): EvolutionPoint[] {
+function rolling(dates: LocalDate[], tallies: Tally[][], modules: Modules): EvolutionPoint[] {
   return dates.map((localDate, i) => {
     const recent = tallies.slice(Math.max(0, i - EVOLUTION_WINDOW + 1), i + 1).flat();
-    const rate = (m: Metric) => {
+    const rate = (m: Measure) => {
       const total = recent.reduce((a, t) => a + t[m][1], 0);
       return total === 0 ? null : recent.reduce((a, t) => a + t[m][0], 0) / total;
     };
-    return {
-      localDate,
+    const r = {
       attendance: rate("attendance"),
       memorization: rate("memorization"),
       preparation: rate("preparation"),
     };
+    return { localDate, ...r, score: overallScore(r, modules) };
   });
 }
 
@@ -51,6 +72,7 @@ export function evolution(
   memberships: StatMembership[],
   sessions: StatSession[],
   records: Map<string, StatRecord>,
+  modules: Modules = { memorizationEnabled: true, preparationEnabled: true },
 ): { council: EvolutionPoint[]; members: Map<string, EvolutionPoint[]> } {
   const closed = sessions
     .filter((s) => isCounted(s.status))
@@ -61,6 +83,7 @@ export function evolution(
     council: rolling(
       dates,
       closed.map((_, i) => perMember.map((t) => t[i] as Tally)),
+      modules,
     ),
     members: new Map(
       memberships.map((m, k) => [
@@ -68,6 +91,7 @@ export function evolution(
         rolling(
           dates,
           (perMember[k] as Tally[]).map((t) => [t]),
+          modules,
         ),
       ]),
     ),

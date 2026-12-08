@@ -18,10 +18,10 @@ export function CouncilTabs({ id }: { id: string }) {
   const base = `/app/m/${id}`;
   return (
     <nav
-      className="-mx-4 overflow-x-auto border-b border-rule px-4 md:mx-0 md:px-0"
+      className="-mx-4 overflow-x-auto overflow-y-hidden border-b border-rule px-4 py-2 md:mx-0 md:px-0"
       aria-label="أقسام المجلس"
     >
-      <ul className="flex gap-1">
+      <ul className="flex gap-1.5">
         {TABS.map((t) => {
           const href = base + t.seg;
           const on = t.seg === "" ? path === base : path.startsWith(href);
@@ -30,12 +30,11 @@ export function CouncilTabs({ id }: { id: string }) {
               <Link
                 href={href}
                 aria-current={on ? "page" : undefined}
-                className={`relative block whitespace-nowrap px-3 py-2.5 text-sm transition-colors ${on ? "font-semibold text-ink" : "text-ink-soft hover:text-ink"}`}
+                className={`block whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm transition-colors ${on ? "bg-primary font-semibold text-on-primary shadow-sm" : "text-ink-soft hover:bg-sheet-2 hover:text-ink"}`}
               >
                 {t.label}
-                {on ? <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" /> : null}
               </Link>
-              <Info k={t.help} className="-ms-2 me-1" />
+              <Info k={t.help} className="-ms-1 me-1" />
             </li>
           );
         })}

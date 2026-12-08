@@ -45,6 +45,7 @@ interface Member {
   joinedOn: string;
   archivedOn: string | null;
   axes: RadarAxis[] | null;
+  score: number | null;
   cardToken: string | null;
   stats: {
     attendanceRate: number | null;
@@ -214,6 +215,7 @@ function MemberSheet(p: {
           name={p.m.fullName}
           avatar={p.m.avatar}
           axes={p.m.axes}
+          score={p.m.score}
           cardToken={p.m.cardToken}
           canManage={p.canManage}
         />

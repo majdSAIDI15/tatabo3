@@ -1,3 +1,4 @@
+import { overallScore } from "@/domain/evolution";
 import { radarAxes } from "@/domain/radar";
 import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
@@ -53,6 +54,16 @@ export default async function MembersPage({
           joinedOn: m.joinedOn,
           archivedOn: m.archivedOn,
           axes: s ? radarAxes(s, data.council) : null,
+          score: s
+            ? overallScore(
+                {
+                  attendance: s.attendanceRate,
+                  memorization: s.memorizationRate,
+                  preparation: s.preparationRate,
+                },
+                data.council,
+              )
+            : null,
           cardToken: tokens.get(m.personId) ?? null,
           stats: s
             ? {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { overallScore } from "@/domain/evolution";
 import { radarAxes } from "@/domain/radar";
 import { memberStats } from "@/domain/stats";
 import { getDb } from "@/server/db/client";
@@ -46,6 +47,10 @@ export default async function CardPage({
   if (!m) notFound();
   const s = memberStats(m, data.statSessions, data.index);
   const axes = radarAxes(s, data.council);
+  const score = overallScore(
+    { attendance: s.attendanceRate, memorization: s.memorizationRate, preparation: s.preparationRate },
+    data.council,
+  );
   const color = COUNCIL_COLORS[index % COUNCIL_COLORS.length];
   const strip = s.timeline.filter((t) => t.status !== "cancelled").slice(-12);
 
@@ -88,7 +93,26 @@ export default async function CardPage({
           <p className="mt-1 text-center text-sm text-ink-soft">{chosen.council.name}</p>
         )}
 
-        <div className="mt-3" key={chosen.membershipId}>
+        <div className="mt-4 flex flex-col items-center" key={`score-${chosen.membershipId}`}>
+          <div
+            className="grid size-24 place-items-center rounded-full border-4 animate-rise"
+            style={{ borderColor: color }}
+          >
+            <div className="text-center leading-none">
+              <div className="num font-display text-3xl">
+                {score === null ? "—" : Math.round(score * 100)}
+              </div>
+              <div className="mt-1 text-[11px] text-ink-faint">من 100</div>
+            </div>
+          </div>
+          <p className="mt-1.5 text-sm font-semibold">النتيجة العامة</p>
+          <p className="text-xs text-ink-faint">
+            معدّل الحضور{data.council.memorizationEnabled ? " والحفظ" : ""}
+            {data.council.preparationEnabled ? " والتحضير" : ""}
+          </p>
+        </div>
+
+        <div className="mt-1" key={chosen.membershipId}>
           <Radar
             axes={axes}
             color={color}

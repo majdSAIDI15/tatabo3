@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, X } from "@phosphor-icons/react/dist/ssr";
+import { ArrowDown, ArrowUp, ChartLine, CheckCircle, X } from "@phosphor-icons/react/dist/ssr";
 import { useRef, useState } from "react";
 import { compareArabic } from "@/domain/arabic";
 import type { EvolutionPoint, Metric } from "@/domain/evolution";
@@ -12,7 +12,12 @@ import { LineChart } from "@/ui/line-chart";
 import { EmptyState } from "@/ui/ornament";
 import { Sparkline, StatusDot } from "@/ui/viz";
 
-const LABEL: Record<Metric, string> = { attendance: "الحضور", memorization: "الحفظ", preparation: "التحضير" };
+const LABEL: Record<Metric, string> = {
+  score: "النتيجة العامة",
+  attendance: "الحضور",
+  memorization: "الحفظ",
+  preparation: "التحضير",
+};
 type Rates = Record<Metric, number | null>;
 
 export interface PersonEvolution {
@@ -41,11 +46,11 @@ export function Evolution(p: {
   points: EvolutionPoint[];
   people: PersonEvolution[];
 }) {
-  const [metric, setMetric] = useState<Metric>("attendance");
+  const [metric, setMetric] = useState<Metric>("score");
   const [who, setWho] = useState<string | null>(null);
   const [byChange, setByChange] = useState(false);
   const chart = useRef<HTMLDivElement>(null);
-  const m = p.metrics.includes(metric) ? metric : "attendance";
+  const m = p.metrics.includes(metric) ? metric : "score";
   const person = p.people.find((x) => x.id === who) ?? null;
   const dates = p.points.map((x) => x.localDate);
   const lines = [
@@ -65,8 +70,8 @@ export function Evolution(p: {
   return (
     <>
       <div
-        className="grid gap-2 sm:gap-3"
-        style={{ gridTemplateColumns: `repeat(${p.metrics.length}, minmax(0, 1fr))` }}
+        className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(var(--n),minmax(0,1fr))] sm:gap-3"
+        style={{ "--n": p.metrics.length } as React.CSSProperties}
       >
         {p.metrics.map((k) => (
           <button
@@ -74,12 +79,25 @@ export function Evolution(p: {
             type="button"
             aria-pressed={k === m}
             onClick={() => setMetric(k)}
-            className={`card p-3 text-start transition-colors sm:p-4 ${k === m ? "border-primary shadow-[inset_0_-3px_0_var(--primary)]" : "hover:bg-sheet-2"}`}
+            className={`relative rounded-[var(--radius-card)] border p-3 text-start transition-all duration-200 sm:p-4 ${
+              k === m
+                ? "border-primary bg-primary text-on-primary shadow-[0_10px_24px_-14px_var(--primary)]"
+                : "border-rule bg-sheet hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_8px_20px_-16px_rgb(27_36_32/0.6)]"
+            }`}
           >
-            <span className="eyebrow block">{LABEL[k]}</span>
+            <span className="absolute end-2.5 top-2.5" aria-hidden>
+              {k === m ? (
+                <CheckCircle size={20} weight="fill" />
+              ) : (
+                <ChartLine size={18} className="text-ink-faint" />
+              )}
+            </span>
+            <span className={`block text-xs ${k === m ? "text-on-primary/80" : "text-ink-faint"}`}>
+              {LABEL[k]}
+            </span>
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-display text-2xl leading-tight sm:text-3xl">{fmtPct(p.rates[k])}</span>
-              <Delta value={change(p.rates, p.points, k)} />
+              <Delta value={change(p.rates, p.points, k)} inverse={k === m} />
             </span>
           </button>
         ))}
@@ -200,7 +218,11 @@ export function Evolution(p: {
                     setWho(x.id === who ? null : x.id);
                     chart.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
                   }}
-                  className={`flex min-h-11 w-full items-center gap-2 px-3 text-start ${x.id === who ? "bg-accent-soft" : "hover:bg-sheet-2"}`}
+                  className={`flex min-h-11 w-full items-center gap-2 px-3 text-start transition-colors ${
+                    x.id === who
+                      ? "bg-accent-soft font-semibold shadow-[inset_-4px_0_0_var(--accent)]"
+                      : "hover:bg-sheet-2"
+                  }`}
                 >
                   <Avatar src={x.avatar} name={x.name} size={26} />
                   <span className="min-w-0 flex-1 truncate text-sm">{x.name}</span>
@@ -212,7 +234,16 @@ export function Evolution(p: {
                   />
                   <span className="num w-11 text-end text-sm font-semibold">{fmtPct(x.rates[m])}</span>
                   <span className="w-10 text-end">
-                    <Delta value={x.delta} />
+                    {x.id === who ? (
+                      <CheckCircle
+                        size={18}
+                        weight="fill"
+                        className="ms-auto text-accent"
+                        aria-label="معروض في المنحنى"
+                      />
+                    ) : (
+                      <Delta value={x.delta} />
+                    )}
                   </span>
                 </button>
               </li>
@@ -225,7 +256,7 @@ export function Evolution(p: {
 }
 
 /** Small moves are noise: shown only from 10 points up. */
-function Delta({ value }: { value: number | null }) {
+function Delta({ value, inverse = false }: { value: number | null; inverse?: boolean }) {
   if (value === null || Math.abs(value) < 10) return null;
   const up = value > 0;
   const Icon = up ? ArrowUp : ArrowDown;
@@ -234,7 +265,11 @@ function Delta({ value }: { value: number | null }) {
       className="inline-flex items-center gap-0.5 text-xs"
       title={`آخر 4 جلسات مقارنة بمعدّل الفترة: ${up ? "ارتفاع" : "انخفاض"} ${Math.abs(value)} نقطة`}
     >
-      <Icon size={12} weight="bold" color={up ? "var(--st-present)" : "var(--st-unexcused)"} />
+      <Icon
+        size={12}
+        weight="bold"
+        color={inverse ? "currentColor" : up ? "var(--st-present)" : "var(--st-unexcused)"}
+      />
       <span className="num">{Math.abs(value)}</span>
     </span>
   );

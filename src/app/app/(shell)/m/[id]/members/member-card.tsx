@@ -17,6 +17,7 @@ export function MemberCard(p: {
   name: string;
   avatar: string | null;
   axes: RadarAxis[] | null;
+  score: number | null;
   cardToken: string | null;
   canManage: boolean;
 }) {
@@ -85,7 +86,16 @@ export function MemberCard(p: {
         </div>
       ) : null}
 
-      {p.axes ? <Radar axes={p.axes} size={280} label={`إحصائيات ${p.name}`} /> : null}
+      {p.axes ? (
+        <>
+          <p className="text-center">
+            <span className="text-sm text-ink-soft">النتيجة العامة </span>
+            <b className="num font-display text-2xl">{p.score === null ? "—" : Math.round(p.score * 100)}</b>
+            <span className="text-sm text-ink-faint"> / 100</span>
+          </p>
+          <Radar axes={p.axes} size={280} label={`إحصائيات ${p.name}`} />
+        </>
+      ) : null}
 
       {p.canManage ? (
         <div className="rounded-[var(--radius-card)] bg-sheet-2 p-3">

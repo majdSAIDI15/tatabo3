@@ -1,6 +1,6 @@
 import { FileXls, Printer } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { evolution, type Metric } from "@/domain/evolution";
+import { evolution, type Metric, overallScore } from "@/domain/evolution";
 import type { CellStatus } from "@/domain/stats";
 import { addDays } from "@/domain/time";
 import { requireStaff } from "@/server/auth/session";
@@ -44,7 +44,7 @@ export default async function CouncilOverview({
     statSessions: all.statSessions.filter((s) => s.localDate >= from),
   };
   const { active, perMember, stats, board } = computeCouncil(data);
-  const evo = evolution(all.memberships, all.statSessions, all.index);
+  const evo = evolution(all.memberships, all.statSessions, all.index, all.council);
   const { council } = data;
 
   // Statistics only load past sessions; the next one is looked up separately.
@@ -67,6 +67,7 @@ export default async function CouncilOverview({
   });
 
   const metrics: Metric[] = [
+    "score",
     "attendance",
     ...(council.memorizationEnabled ? (["memorization"] as const) : []),
     ...(council.preparationEnabled ? (["preparation"] as const) : []),
@@ -75,11 +76,14 @@ export default async function CouncilOverview({
     attendanceRate: number | null;
     memorizationRate: number | null;
     preparationRate: number | null;
-  }) => ({
-    attendance: s.attendanceRate,
-    memorization: s.memorizationRate,
-    preparation: s.preparationRate,
-  });
+  }) => {
+    const r = {
+      attendance: s.attendanceRate,
+      memorization: s.memorizationRate,
+      preparation: s.preparationRate,
+    };
+    return { ...r, score: overallScore(r, council) };
+  };
 
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
