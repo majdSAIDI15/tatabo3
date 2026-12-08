@@ -53,7 +53,7 @@ export function Info({
           e.stopPropagation();
           setOpen(true);
         }}
-        className={`no-print inline-grid size-6 shrink-0 place-items-center rounded-full align-middle text-ink-faint transition-colors hover:text-primary focus-visible:text-primary ${open ? "text-primary" : ""} ${className}`}
+        className={`no-print relative inline-grid size-6 shrink-0 place-items-center rounded-full align-middle after:absolute after:-inset-2 after:rounded-full text-ink-faint transition-colors hover:text-primary focus-visible:text-primary ${open ? "text-primary" : ""} ${className}`}
       >
         <InfoIcon size={16} weight={open ? "fill" : "regular"} />
       </button>

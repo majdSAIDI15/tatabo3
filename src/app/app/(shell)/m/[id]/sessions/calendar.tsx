@@ -55,7 +55,7 @@ export function Calendar(p: {
   for (const s of p.sessions) counts[s.status] = (counts[s.status] ?? 0) + 1;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_240px]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_240px]">
       <section className="card p-4">
         <MonthGrid month={p.month} onMonth={(m) => router.push(`?month=${m}`, { scroll: false })}>
           {(d) => {
@@ -65,6 +65,7 @@ export function Calendar(p: {
             return (
               <button
                 type="button"
+                aria-label={`${fmtDate(d)}${st ? ` — ${st.label}` : ""}`}
                 onClick={() => {
                   setSelected(d);
                   setError(null);

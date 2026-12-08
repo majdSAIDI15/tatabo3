@@ -39,7 +39,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
       </header>
 
       {sections.has("stats") ? (
-        <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile label="نسبة الحضور" value={fmtPct(stats.attendanceRate)}>
             <Sparkline values={stats.trend.slice(-10).map((t) => t.rate)} />
           </StatTile>

@@ -84,8 +84,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       ) : null}
 
       {/* Today's sessions, and the calendar to enter any other day */}
-      <section className="grid items-start gap-3 md:grid-cols-2">
-        <div className="grid gap-3">
+      <section className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3">
           {cards
             .filter((c) => c.todaySession && c.todaySession.status !== "cancelled")
             .map(({ council, todaySession, recorded, members }) => {
@@ -198,7 +198,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {cards.length ? (
         <section className="mt-6">
           <h2 className="eyebrow mb-2">هذا الأسبوع</h2>
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {cards.map((c) => (
               <li key={c.council.id} className="card p-4">
                 <Link href={`/app/m/${c.council.id}`} className="flex items-center justify-between gap-3">

@@ -37,6 +37,9 @@ const ACTIONS: Record<string, string> = {
   "member.trash": "حذف عضو",
   "member.restore": "استعادة عضو",
   "member.join": "انضمام عضو",
+  "member.avatar": "صورة عضو",
+  "card.create": "رابط بطاقة",
+  "card.revoke": "إيقاف رابط بطاقة",
   "member.leave": "مغادرة عضو",
   "staff.create": "إنشاء مسؤول",
   "staff.disable": "تعطيل حساب",
@@ -94,7 +97,7 @@ export default async function AuditPage({
           const after = (r.after ?? {}) as Record<string, unknown>;
           const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].slice(0, 6);
           return (
-            <li key={r.id} className="grid gap-1 px-4 py-2.5 md:grid-cols-[170px_150px_1fr]">
+            <li key={r.id} className="grid grid-cols-1 gap-1 px-4 py-2.5 md:grid-cols-[170px_150px_1fr]">
               <span className="num text-ink-faint">{fmtDateTime(r.at)}</span>
               <span>
                 <b>{r.actorType === "system" ? "النظام" : (r.actorName ?? "—")}</b>

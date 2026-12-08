@@ -10,10 +10,12 @@ export function AckButton({ alertKey }: { alertKey: string }) {
     <button
       type="button"
       disabled={pending}
-      className="btn btn-quiet min-h-9 text-sm"
+      className="btn btn-quiet min-h-10 shrink-0 px-2.5 text-sm"
+      aria-label="تمت المتابعة"
+      title="تمت المتابعة"
       onClick={() => start(async () => void (await ackAlertAction(alertKey)))}
     >
-      <Check size={16} /> تمت المتابعة
+      <Check size={18} /> <span className="hidden sm:inline">تمت المتابعة</span>
     </button>
   );
 }

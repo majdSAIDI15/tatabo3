@@ -46,7 +46,7 @@ export default async function CouncilsPage({
         </div>
       </header>
       {cards.length === 0 ? <EmptyState title={archived ? "لا مجالس مؤرشفة" : "لا مجالس بعد"} /> : null}
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map(({ c, members, stats, last }, i) => (
           <li key={c.id} className="animate-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <Link

@@ -82,35 +82,44 @@ export function MembersView(p: {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-48 flex-1">
-          <MagnifyingGlass
-            size={18}
-            className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint"
-          />
-          <input
-            className="field ps-10"
-            type="search"
-            placeholder="ابحث بالاسم…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="بحث"
-          />
-        </label>
-        <Link href={p.archived ? "?" : "?archived=1"} className="chip" aria-pressed={p.archived}>
-          المؤرشفون
-        </Link>
-        <Info k="members.archived" className="-ms-1.5" />
+        {/* Phone: search and the archive filter on one line, the add buttons on the next. */}
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
+          <label className="relative min-w-0 flex-1">
+            <MagnifyingGlass
+              size={18}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint"
+            />
+            <input
+              className="field ps-10"
+              type="search"
+              placeholder="ابحث بالاسم…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="بحث"
+            />
+          </label>
+          <Link href={p.archived ? "?" : "?archived=1"} className="chip" aria-pressed={p.archived}>
+            المؤرشفون
+          </Link>
+          <Info k="members.archived" className="-ms-1.5" />
+        </div>
         {p.canManage && !p.archived ? (
-          <>
-            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn btn-primary px-3" onClick={() => setAdding(true)}>
               <UserPlus size={18} /> إضافة أعضاء
             </button>
             <Info k="members.add" className="-ms-1.5" />
-            <button type="button" className="btn btn-ghost" onClick={() => setBulk(true)}>
-              <UsersThree size={18} /> إضافة جماعية
+            <button
+              type="button"
+              className="btn btn-ghost px-3"
+              onClick={() => setBulk(true)}
+              aria-label="إضافة جماعية"
+              title="إضافة جماعية"
+            >
+              <UsersThree size={18} /> <span className="hidden sm:inline">إضافة جماعية</span>
             </button>
             <Info k="members.bulk" className="-ms-1.5" />
-          </>
+          </div>
         ) : null}
       </div>
 
@@ -235,7 +244,7 @@ function MemberSheet(p: {
 
         {p.canManage ? (
           <>
-            <form action={action} className="grid gap-3 sm:grid-cols-2">
+            <form action={action} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="label" htmlFor="fullName">
                   الاسم الكامل

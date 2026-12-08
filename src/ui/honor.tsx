@@ -28,7 +28,7 @@ export function HonorBoard({
     );
   const [first, second, third] = top;
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
       <section>
         {/* Podium */}
         <div className="mb-4 grid grid-cols-3 items-end gap-2 text-center">

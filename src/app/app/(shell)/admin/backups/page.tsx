@@ -9,7 +9,7 @@ export default async function BackupsPage() {
   await requireStaff("admin.backup");
   const backups = await listBackups();
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
       <section className="card h-fit space-y-3 p-4">
         <h2 className="font-display text-lg">تصدير يدوي</h2>
         <p className="text-sm text-ink-soft">

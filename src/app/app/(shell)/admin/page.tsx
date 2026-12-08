@@ -44,7 +44,50 @@ export default async function ComparePage() {
 
   return (
     <div className="space-y-5">
-      <section className="card overflow-x-auto">
+      {/* Phone: one card per council instead of a table that would need sideways scrolling. */}
+      <ul className="space-y-3 md:hidden">
+        {rows.map(({ c, stats, members, joined, left }) => (
+          <li key={c.id} className="card p-4">
+            <div className="flex items-center gap-3">
+              <Link href={`/app/m/${c.id}`} className="min-w-0 flex-1 truncate font-semibold hover:underline">
+                {c.name}
+              </Link>
+              <Sparkline values={stats.trend.slice(-12).map((t) => t.rate)} width={70} height={22} />
+              <span className="num font-display text-xl">{fmtPct(stats.attendanceRate)}</span>
+            </div>
+            <div className="mt-2">
+              <Meter rate={stats.attendanceRate} />
+            </div>
+            <dl className="mt-3 grid grid-cols-4 gap-2 text-center text-sm">
+              <div>
+                <dd className="num font-semibold">
+                  {c.memorizationEnabled ? fmtPct(stats.memorizationRate) : "—"}
+                </dd>
+                <dt className="eyebrow">الحفظ</dt>
+              </div>
+              <div>
+                <dd className="num font-semibold">
+                  {c.preparationEnabled ? fmtPct(stats.preparationRate) : "—"}
+                </dd>
+                <dt className="eyebrow">التحضير</dt>
+              </div>
+              <div>
+                <dd className="num font-semibold">{members}</dd>
+                <dt className="eyebrow">الأعضاء</dt>
+              </div>
+              <div>
+                <dd className="num font-semibold">
+                  <span className="ltr text-present">+{joined}</span>{" "}
+                  <span className="ltr text-unexcused">−{left}</span>
+                </dd>
+                <dt className="eyebrow">90 يومًا</dt>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+
+      <section className="card hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead className="eyebrow text-start">
             <tr className="border-b border-rule">
@@ -122,7 +165,7 @@ export default async function ComparePage() {
                       return (
                         <td key={h}>
                           <div
-                            className="num grid h-10 w-16 place-items-center rounded-[var(--radius-ctl)] text-xs"
+                            className="num grid h-9 w-11 place-items-center rounded-[var(--radius-ctl)] text-[11px] sm:h-10 sm:w-16 sm:text-xs"
                             style={{
                               background:
                                 r === null

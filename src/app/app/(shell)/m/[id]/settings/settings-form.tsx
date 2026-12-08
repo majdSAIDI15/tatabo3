@@ -36,7 +36,7 @@ export function ScheduleFields({
   return (
     <fieldset>
       <legend className="label">أيام انعقاد المجلس</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {order.map((d) => (
           <div
             key={d}
@@ -132,9 +132,9 @@ export function SettingsForm({ council: c, schedule, isSuper, moderators, staff 
   const [msg, setMsg] = useState<string | null>(null);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
       <form action={action} className="space-y-6">
-        <section className="card grid gap-4 p-5 sm:grid-cols-2">
+        <section className="card grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
           <h2 className="font-display text-lg sm:col-span-2">المجلس</h2>
           <div className="sm:col-span-2">
             <label className="label" htmlFor="name">
@@ -182,7 +182,7 @@ export function SettingsForm({ council: c, schedule, isSuper, moderators, staff 
           </div>
         </section>
 
-        <section className="card grid gap-4 p-5 sm:grid-cols-2">
+        <section className="card grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
           <h2 className="font-display text-lg sm:col-span-2">مسار المجلس</h2>
           <Toggle
             name="memorizationEnabled"
@@ -199,7 +199,7 @@ export function SettingsForm({ council: c, schedule, isSuper, moderators, staff 
           />
         </section>
 
-        <section className="card grid gap-4 p-5 sm:grid-cols-2">
+        <section className="card grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
           <h2 className="font-display text-lg sm:col-span-2">القواعد</h2>
           <Num
             name="lateThresholdMin"

@@ -60,7 +60,7 @@ export function MemberCard(p: {
         {p.canManage ? (
           <button
             type="button"
-            className="text-xs text-ink-soft hover:underline"
+            className="rounded-full px-3 py-1.5 text-xs text-ink-soft hover:bg-sheet-2 hover:underline"
             onClick={() => setPicking((v) => !v)}
           >
             تغيير الصورة
