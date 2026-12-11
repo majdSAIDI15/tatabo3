@@ -1,7 +1,8 @@
+import { type Ibadah, tracksDaily } from "./ibadat";
 import type { MemberStats } from "./stats";
 
 export interface RadarAxis {
-  key: "attendance" | "punctuality" | "memorization" | "mastery" | "preparation" | "regularity";
+  key: "attendance" | "punctuality" | "memorization" | "mastery" | "preparation" | "ibadat" | "regularity";
   label: string;
   /** 0–1, or null when there is nothing to measure yet. */
   value: number | null;
@@ -14,12 +15,14 @@ export const RECENT_SESSIONS = 8;
 const ratio = (a: number, b: number) => (b === 0 ? null : a / b);
 
 /**
- * The six sides of the member's card (an hexagon). An axis disappears when its module is off in that council, so
- * the shape becomes a pentagon or a square.
+ * The sides of the member's card: an hexagon, plus «العبادات» when the council counts them. An axis disappears when
+ * its module is off in that council, so the shape becomes a pentagon or a square.
+ * `ibadat` is the member's average rate of the daily practices (`ibadatStats(…).overall`).
  */
 export function radarAxes(
   s: MemberStats,
-  modules: { memorizationEnabled: boolean; preparationEnabled: boolean },
+  modules: { memorizationEnabled: boolean; preparationEnabled: boolean; ibadat?: readonly Ibadah[] },
+  ibadat: number | null = null,
 ): RadarAxis[] {
   const attended = s.present + s.late;
   const rated = s.mastered + s.needsReview + s.notMemorized;
@@ -47,6 +50,13 @@ export function radarAxes(
     );
   if (modules.preparationEnabled)
     axes.push({ key: "preparation", label: "التحضير", value: s.preparationRate, hint: "حضّر قبل الجلسة" });
+  if (modules.ibadat && tracksDaily(modules.ibadat))
+    axes.push({
+      key: "ibadat",
+      label: "العبادات",
+      value: ibadat,
+      hint: "ما يسجّله العضو بنفسه كل يوم من حسابه",
+    });
   axes.push({
     key: "regularity",
     label: "المواظبة",

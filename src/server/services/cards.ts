@@ -70,6 +70,18 @@ export async function revokeCardLink(db: Db, actor: StaffActor, membershipId: st
   });
 }
 
+/** The councils a person's card can show (current and past ones), by name. */
+export async function personMemberships(db: Executor, personId: string) {
+  return db
+    .select({ membershipId: memberships.id, council: councils, archivedOn: memberships.archivedOn })
+    .from(memberships)
+    .innerJoin(councils, eq(councils.id, memberships.councilId))
+    .where(and(eq(memberships.personId, personId), isNull(memberships.deletedAt), isNull(councils.deletedAt)))
+    .orderBy(asc(councils.name));
+}
+
+export type CardMembership = Awaited<ReturnType<typeof personMemberships>>[number];
+
 /** The person behind a card link, and the councils their card can show. */
 export async function resolveCardToken(db: Executor, token: string) {
   const [row] = await db
@@ -78,14 +90,7 @@ export async function resolveCardToken(db: Executor, token: string) {
     .innerJoin(people, eq(people.id, cardLinks.personId))
     .where(and(eq(cardLinks.tokenHash, sha256(token)), eq(cardLinks.active, true)));
   if (!row) return null;
-  const list = await db
-    .select({ membershipId: memberships.id, council: councils, archivedOn: memberships.archivedOn })
-    .from(memberships)
-    .innerJoin(councils, eq(councils.id, memberships.councilId))
-    .where(
-      and(eq(memberships.personId, row.person.id), isNull(memberships.deletedAt), isNull(councils.deletedAt)),
-    )
-    .orderBy(asc(councils.name));
+  const list = await personMemberships(db, row.person.id);
   if (list.length === 0) throw new UserError("لا مجالس لهذا العضو");
   return {
     person: {

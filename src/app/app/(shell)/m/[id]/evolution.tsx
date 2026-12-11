@@ -17,6 +17,7 @@ const LABEL: Record<Metric, string> = {
   attendance: "الحضور",
   memorization: "الحفظ",
   preparation: "التحضير",
+  ibadat: "العبادات",
 };
 type Rates = Record<Metric, number | null>;
 

@@ -29,6 +29,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
         autoCloseHours: council.autoCloseHours,
         memorizationEnabled: council.memorizationEnabled,
         preparationEnabled: council.preparationEnabled,
+        ibadat: council.ibadat,
         absenceAlertStreak: council.absenceAlertStreak,
         leaderboardMinSessions: council.leaderboardMinSessions,
         leaderboardBelowMinMode: council.leaderboardBelowMinMode,

@@ -23,6 +23,7 @@ export async function listMembers(db: Executor, councilId: string, opts: { archi
       personId: people.id,
       fullName: people.fullName,
       avatar: people.avatar,
+      username: people.username,
       phone: people.phone,
       joinedOn: memberships.joinedOn,
       archivedOn: memberships.archivedOn,
@@ -97,7 +98,7 @@ export async function addMember(
 }
 
 /**
- * Everyone who could be added to this council: people with an account, and those moderators added elsewhere.
+ * Everyone who could be added to this council: those the staff added elsewhere, and those who opened an account.
  * Same-name rows without an account are one person (see `membershipsOf`).
  */
 export async function peopleToAdd(db: Executor, councilId: string) {
@@ -106,6 +107,7 @@ export async function peopleToAdd(db: Executor, councilId: string) {
       id: people.id,
       fullName: people.fullName,
       avatar: people.avatar,
+      username: people.username,
       councilId: memberships.councilId,
       council: councils.name,
       archivedOn: memberships.archivedOn,
@@ -115,13 +117,21 @@ export async function peopleToAdd(db: Executor, councilId: string) {
     .leftJoin(councils, and(eq(councils.id, memberships.councilId), isNull(councils.deletedAt)));
   const byPerson = new Map<
     string,
-    { id: string; fullName: string; avatar: string | null; councils: string[]; here: boolean }
+    {
+      id: string;
+      fullName: string;
+      avatar: string | null;
+      username: string | null;
+      councils: string[];
+      here: boolean;
+    }
   >();
   for (const r of rows) {
     const p = byPerson.get(r.id) ?? {
       id: r.id,
       fullName: r.fullName,
       avatar: avatarUrl(r.id, r.avatar),
+      username: r.username,
       councils: [],
       here: false,
     };

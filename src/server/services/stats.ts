@@ -68,7 +68,7 @@ export async function loadCouncilData(
     memberships: memberRows.map((m) => ({
       ...m,
       avatar: avatarUrl(m.personId, m.avatar),
-    })) as StatMembership[],
+    })) as (StatMembership & { personId: string })[],
     records: recordRows,
     index: indexRecords(recordRows),
   };

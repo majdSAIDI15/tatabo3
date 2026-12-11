@@ -39,6 +39,11 @@ const ACTIONS: Record<string, string> = {
   "member.join": "انضمام عضو",
   "member.avatar": "صورة عضو",
   "card.create": "رابط بطاقة",
+  "account.create": "إنشاء حساب عضو",
+  "account.update": "تعديل حساب عضو",
+  "account.delete": "حذف حساب عضو",
+  "account.signup": "عضو أنشأ حسابه",
+  "account.password": "عضو غيّر كلمة مروره",
   "card.revoke": "إيقاف رابط بطاقة",
   "member.leave": "مغادرة عضو",
   "staff.create": "إنشاء مسؤول",
@@ -101,6 +106,7 @@ export default async function AuditPage({
               <span className="num text-ink-faint">{fmtDateTime(r.at)}</span>
               <span>
                 <b>{r.actorType === "system" ? "النظام" : (r.actorName ?? "—")}</b>
+                {r.actorType === "member" ? <span className="text-ink-faint"> (عضو)</span> : null}
               </span>
               <span>
                 {ACTIONS[r.action] ?? r.action}

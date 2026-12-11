@@ -6,6 +6,7 @@ import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { assertCan } from "@/server/permissions";
 import { type Result, run, str } from "@/server/result";
+import { removeMemberAccount, setMemberAccount } from "@/server/services/accounts";
 import { createCardLink, revokeCardLink } from "@/server/services/cards";
 import {
   addMember,
@@ -186,6 +187,25 @@ export async function moveMemberAction(
     await moveOrCopyMember(await getDb(), actor, membershipId, target, mode);
     path(councilId);
     path(target);
+    return null;
+  });
+}
+
+/** «حساب العضو»: the staff create it (or change its username / password) and hand it over, or remove it. */
+export async function memberAccountAction(
+  councilId: string,
+  membershipId: string,
+  op: "set" | "remove",
+  input: { username?: string; password?: string } = {},
+): Promise<Result> {
+  const actor = await requireStaff();
+  return run(async () => {
+    const id = z.uuid().parse(membershipId);
+    const db = await getDb();
+    if (op === "set")
+      await setMemberAccount(db, actor, id, { username: input.username ?? "", password: input.password });
+    else await removeMemberAccount(db, actor, id);
+    path(councilId);
     return null;
   });
 }

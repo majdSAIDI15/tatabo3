@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { isIbadah } from "@/domain/ibadat";
 import { addDays, type LocalDate, localDateIn } from "@/domain/time";
 import { audit, diff } from "../audit";
 import { confirmPassword } from "../auth/staff-core";
@@ -114,6 +115,7 @@ export type CouncilSettings = Partial<
     | "autoCloseHours"
     | "memorizationEnabled"
     | "preparationEnabled"
+    | "ibadat"
     | "absenceAlertStreak"
     | "leaderboardMinSessions"
     | "leaderboardBelowMinMode"
@@ -124,6 +126,7 @@ export async function updateCouncilSettings(db: Db, actor: StaffActor, id: strin
   assertCan(actor, "council.settings", id);
   if (patch.autoCloseHours !== undefined && (patch.autoCloseHours < 1 || patch.autoCloseHours > 24))
     throw new UserError("مدة الإغلاق التلقائي بين 1 و24 ساعة");
+  if (patch.ibadat && !patch.ibadat.every(isIbadah)) throw new UserError("عبادة غير معروفة");
   const before = await getCouncilRow(db, id);
   return db.transaction(async (tx) => {
     const [after] = await tx

@@ -1,12 +1,15 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDateIn, weekdayOf } from "@/domain/time";
+import { memberFromToken, signIn } from "@/server/auth/member-core";
 import { actorFromToken, login } from "@/server/auth/staff-core";
 import type { Db } from "@/server/db/client";
 import { attendanceRecords, auditLog, councils, sessions } from "@/server/db/schema";
-import { ForbiddenError, type StaffActor } from "@/server/permissions";
+import { ForbiddenError, type MemberActor, type StaffActor } from "@/server/permissions";
+import { changeOwnPassword, removeMemberAccount, setMemberAccount, signup } from "@/server/services/accounts";
 import { cardTokens, createCardLink, resolveCardToken, revokeCardLink } from "@/server/services/cards";
-import { createCouncil, setSchedule } from "@/server/services/councils";
+import { createCouncil, setSchedule, updateCouncilSettings } from "@/server/services/councils";
+import { ibadatOf, loadIbadat, setIbadah } from "@/server/services/ibadat";
 import {
   addMember,
   addPerson,
@@ -293,6 +296,100 @@ describe("members are managed by the staff", () => {
     await revokeCardLink(db, mod, m.id);
     expect(await resolveCardToken(db, second.token)).toBeNull();
     expect((await cardTokens(db, [m.personId])).size).toBe(0);
+  });
+});
+
+describe("member accounts and «العبادات»", () => {
+  const memberOf = (r: { me: MemberActor } | { suggestions: string[] }) => {
+    if (!("me" in r)) throw new Error("expected an account");
+    return r.me;
+  };
+
+  it("a member signs up and takes over the record the staff made under their name", async () => {
+    const m = await addMember(db, admin, councilId, { fullName: "عبد الله بن عمر" });
+    // A similar name: the person is asked whether it is them before a duplicate is made.
+    const asked = await signup(db, { fullName: "عبدالله بن عمر", username: "abdallah", password: "1234" });
+    expect(asked).toEqual({ suggestions: ["عبد الله بن عمر"] });
+    const me = memberOf(
+      await signup(db, { fullName: "عبد الله بن عمر", username: "Abdallah", password: "1234" }),
+    );
+    expect(me.id).toBe(m.personId);
+    expect((await listMembers(db, councilId))[0]?.username).toBe("abdallah");
+    // Someone new gets a fresh record, which the staff can then find and add.
+    const other = memberOf(
+      await signup(db, { fullName: "عبدالله بن عمر", username: "abdallah2", password: "1234", isNew: true }),
+    );
+    expect(other.id).not.toBe(m.personId);
+    expect((await peopleToAdd(db, councilId)).map((x) => x.username)).toEqual(["abdallah2"]);
+    // Usernames are unique across members and staff.
+    await expect(signup(db, { fullName: "س", username: "x y", password: "1234" })).rejects.toThrow(/مسافات/);
+    await expect(signup(db, { fullName: "سالم", username: "MOD", password: "1234" })).rejects.toThrow(
+      /مستعمل/,
+    );
+    await expect(
+      createModerator(db, admin, { name: "x", username: "abdallah", password: "1234", councilIds: [] }),
+    ).rejects.toThrow(/مستعمل/);
+  });
+
+  it("one login form: staff go to the dashboard, members to their space", async () => {
+    const m = await addMember(db, admin, councilId, { fullName: "زيد" });
+    await expect(setMemberAccount(db, mod, m.id, { username: "zaid" })).rejects.toThrow(/كلمة مرور/);
+    await setMemberAccount(db, mod, m.id, { username: "zaid", password: "abcd" });
+    expect((await signIn(db, "mod", "correct horse battery"))?.kind).toBe("staff");
+    const r = await signIn(db, " ZAID ", "abcd");
+    expect(r?.kind).toBe("member");
+    expect((await memberFromToken(db, r?.token ?? ""))?.id).toBe(m.personId);
+    expect(await signIn(db, "zaid", "wrong")).toBeNull();
+    // A new password from the staff signs the member out; removing the account too, but keeps their data.
+    await setMemberAccount(db, mod, m.id, { username: "zaid", password: "efgh" });
+    expect(await memberFromToken(db, r?.token ?? "")).toBeNull();
+    const again = await signIn(db, "zaid", "efgh");
+    const me = await memberFromToken(db, again?.token ?? "");
+    if (!me) throw new Error("expected a member");
+    await changeOwnPassword(db, me, "efgh", "ijkl");
+    await expect(changeOwnPassword(db, me, "efgh", "mnop")).rejects.toThrow(/غير صحيحة/);
+    await setIbadah(db, me, today(), "wird", true);
+    await removeMemberAccount(db, mod, m.id);
+    expect(await memberFromToken(db, again?.token ?? "")).toBeNull();
+    expect(await signIn(db, "zaid", "ijkl")).toBeNull();
+    expect(await ibadatOf(db, m.personId, today(), today())).toHaveLength(1);
+    // Only the staff of that council manage the account.
+    const stranger = withCouncils(
+      await makeStaff(db, "moderator", "stranger"),
+      "00000000-0000-0000-0000-000000000000",
+    );
+    await expect(
+      setMemberAccount(db, stranger, m.id, { username: "z", password: "1234" }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("a member ticks their own practices, never a day to come", async () => {
+    const me = memberOf(await signup(db, { fullName: "مريم", username: "mariem", password: "1234" }));
+    await setIbadah(db, me, today(), "adhkar_sabah", true);
+    await setIbadah(db, me, today(), "adhkar_sabah", true); // a double tap
+    await setIbadah(db, me, addDays(today(), -3), "siyam", true);
+    expect(await ibadatOf(db, me.id, addDays(today(), -7), today())).toHaveLength(2);
+    await setIbadah(db, me, today(), "adhkar_sabah", false);
+    expect(await ibadatOf(db, me.id, today(), today())).toHaveLength(0);
+    await expect(setIbadah(db, me, addDays(today(), 1), "wird", true)).rejects.toThrow(/لم يأتِ/);
+    await expect(setIbadah(db, me, addDays(today(), -400), "wird", true)).rejects.toThrow(/بعيد/);
+    await expect(setIbadah(db, me, today(), "salat" as "wird", true)).rejects.toThrow(/غير معروفة/);
+  });
+
+  it("a council counts only the practices it chose", async () => {
+    const m = await addMember(db, admin, councilId, { fullName: "حمزة", joinedOn: addDays(today(), -10) });
+    await setMemberAccount(db, admin, m.id, { username: "hamza", password: "1234" });
+    const me: MemberActor = { kind: "member", id: m.personId, name: "حمزة", username: "hamza" };
+    for (let i = 0; i < 4; i++) await setIbadah(db, me, addDays(today(), -i), "qiyam", true);
+    await setIbadah(db, me, today(), "siyam", true);
+    expect((await loadIbadat(db, [m.personId], [])).entries.size).toBe(0);
+    await expect(updateCouncilSettings(db, mod, councilId, { ibadat: ["salat" as "qiyam"] })).rejects.toThrow(
+      /غير معروفة/,
+    );
+    await updateCouncilSettings(db, mod, councilId, { ibadat: ["qiyam"] });
+    const ib = await loadIbadat(db, [m.personId], ["qiyam"]);
+    expect(ib.entries.get(m.personId)).toHaveLength(4);
+    expect(ib.since.get(m.personId)).toBe(addDays(today(), -3));
   });
 });
 

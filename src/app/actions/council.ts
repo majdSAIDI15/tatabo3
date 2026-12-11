@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { IBADAT } from "@/domain/ibadat";
 import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { type Result, run, str } from "@/server/result";
@@ -85,6 +86,7 @@ export async function updateSettingsAction(
       description: parsed.description?.trim() || null,
       memorizationEnabled: fd.get("memorizationEnabled") === "on",
       preparationEnabled: fd.get("preparationEnabled") === "on",
+      ibadat: IBADAT.filter((k) => fd.getAll("ibadat").includes(k)),
     });
     await setSchedule(db, actor, councilId, parseSchedule(fd));
     revalidatePath(`/app/m/${councilId}`, "layout");

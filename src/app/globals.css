@@ -108,6 +108,12 @@
   --st-unexcused: #b5523b;
   --st-none: #b9b2a3;
   --danger: #a8432f;
+  /* «العبادات»: dawn amber, dusk slate, night blue… one colour each in the calendar. */
+  --ib-siyam: #a0522d;
+  --ib-qiyam: #2c4a7a;
+  --ib-wird: #155e4b;
+  --ib-sabah: #c08a1e;
+  --ib-masaa: #5b6b8c;
   --shadow-lift: 0 -1px 0 var(--rule), 0 -12px 32px -12px rgb(27 36 32 / 0.18);
 }
 
@@ -127,6 +133,11 @@
     --accent: #e0a84a;
     --accent-soft: #3a2f1c;
     --lapis: #7fa3d9;
+    --ib-siyam: #d98b62;
+    --ib-qiyam: #7fa3d9;
+    --ib-wird: #4fb592;
+    --ib-sabah: #e7b75a;
+    --ib-masaa: #9aa8c7;
     --st-present: #5cbf8f;
     --st-late: #e0b04f;
     --st-excused: #93a3c4;

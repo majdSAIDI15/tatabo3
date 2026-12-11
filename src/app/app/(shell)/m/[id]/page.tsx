@@ -1,10 +1,12 @@
 import { FileXls, Printer } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { evolution, type Metric, overallScore } from "@/domain/evolution";
+import { IBADAT_WINDOW_DAYS, membershipIbadat, tracksDaily } from "@/domain/ibadat";
 import type { CellStatus } from "@/domain/stats";
 import { addDays } from "@/domain/time";
 import { requireStaff } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
+import { loadIbadat } from "@/server/services/ibadat";
 import { listSessions } from "@/server/services/sessions";
 import { alertsForCouncil, computeCouncil, loadCouncilData } from "@/server/services/stats";
 import { Avatar } from "@/ui/avatar";
@@ -44,8 +46,37 @@ export default async function CouncilOverview({
     statSessions: all.statSessions.filter((s) => s.localDate >= from),
   };
   const { active, perMember, stats, board } = computeCouncil(data);
-  const evo = evolution(all.memberships, all.statSessions, all.index, all.council);
   const { council } = data;
+  // The members' «عبادات», when the council counts them: the period, and 28 days before it for the curve.
+  const kinds = council.ibadat;
+  const ib = tracksDaily(kinds)
+    ? await loadIbadat(
+        db,
+        all.memberships.map((m) => m.personId),
+        kinds,
+        from ? addDays(from, -IBADAT_WINDOW_DAYS) : undefined,
+      )
+    : null;
+  const ibadatOf = new Map(
+    all.memberships.map((m) => [
+      m.id,
+      ib
+        ? (membershipIbadat(
+            ib.entries.get(m.personId) ?? [],
+            ib.since.get(m.personId) ?? null,
+            m,
+            kinds,
+            data.today,
+            from || undefined,
+          )?.overall ?? null)
+        : null,
+    ]),
+  );
+  const councilIbadat = (() => {
+    const values = active.map((m) => ibadatOf.get(m.id)).filter((v): v is number => typeof v === "number");
+    return values.length ? values.reduce((a, v) => a + v, 0) / values.length : null;
+  })();
+  const evo = evolution(all.memberships, all.statSessions, all.index, council, ib ?? undefined);
 
   // Statistics only load past sessions; the next one is looked up separately.
   const upcoming = await listSessions(db, id, data.today, addDays(data.today, 60));
@@ -71,16 +102,21 @@ export default async function CouncilOverview({
     "attendance",
     ...(council.memorizationEnabled ? (["memorization"] as const) : []),
     ...(council.preparationEnabled ? (["preparation"] as const) : []),
+    ...(ib ? (["ibadat"] as const) : []),
   ];
-  const ratesOf = (s: {
-    attendanceRate: number | null;
-    memorizationRate: number | null;
-    preparationRate: number | null;
-  }) => {
+  const ratesOf = (
+    s: {
+      attendanceRate: number | null;
+      memorizationRate: number | null;
+      preparationRate: number | null;
+    },
+    ibadat: number | null,
+  ) => {
     const r = {
       attendance: s.attendanceRate,
       memorization: s.memorizationRate,
       preparation: s.preparationRate,
+      ibadat,
     };
     return { ...r, score: overallScore(r, council) };
   };
@@ -117,7 +153,7 @@ export default async function CouncilOverview({
       <div className="grid grid-cols-1 gap-3 lg:col-span-4">
         <Evolution
           metrics={metrics}
-          rates={ratesOf(stats)}
+          rates={ratesOf(stats, councilIbadat)}
           points={evo.council.filter((x) => x.localDate >= from)}
           people={active.flatMap((m) => {
             const s = statsByMember.get(m.id);
@@ -127,7 +163,7 @@ export default async function CouncilOverview({
                     id: m.id,
                     name: m.name,
                     avatar: m.avatar ?? null,
-                    rates: ratesOf(s),
+                    rates: ratesOf(s, ibadatOf.get(m.id) ?? null),
                     points: (evo.members.get(m.id) ?? []).filter((x) => x.localDate >= from),
                     recent: s.timeline.slice(-16).map((t) => ({ localDate: t.localDate, status: t.status })),
                     attended: s.present + s.late,

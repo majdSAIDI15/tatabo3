@@ -25,7 +25,8 @@ npm run db:create-admin -- "Name" username "password"   # first super admin in p
 npm run dev:session -- mod      # LOCAL ONLY: prints a staff cookie for curl/browser checks
 ```
 
-- Demo accounts after `db:seed`: `admin` / `admin-majlis-2026` and `mod` / `mod-majlis-2026`.
+- Demo accounts after `db:seed`: `admin` / `admin-majlis-2026`, `mod` / `mod-majlis-2026`, and members `member` (… `member2`) / `member-majlis-2026`.
+- `scripts/seed-demo.ts` fills a database with a rich demo (moderators and members: password `demo1234`); `--ibadat-only` adds only the members' accounts and «عبادات» to a database that already has it.
 - **PGlite allows one process at a time.** Stop `npm run dev` before running `db:seed`, `db:create-admin` or `dev:session` against `.data/pglite`, or the store can be corrupted. Delete `.data/pglite` to start over.
 - Scripts run with `tsx --conditions=react-server` so that `import "server-only"` resolves. Tests alias it to an empty module in `vitest.config.ts`.
 - Headless browsers crash intermittently against `next dev` on this machine. Take screenshots against `npm run build && npm start` instead.
@@ -34,11 +35,14 @@ npm run dev:session -- mod      # LOCAL ONLY: prints a staff cookie for curl/bro
 
 ```
 src/domain/   pure TS, no I/O, unit-tested: stats.ts (every formula of cahier §4), session-state.ts (state machine),
-              schedule.ts, attendance-rules.ts, alerts.ts, arabic.ts (search normalization), time.ts (timezones)
+              schedule.ts, attendance-rules.ts, alerts.ts, arabic.ts (search normalization), time.ts (timezones),
+              ibadat.ts («العبادات»), evolution.ts, radar.ts
 src/server/   db/ (schema.ts; client.ts = Neon when DATABASE_URL is set, else PGlite), auth/ (custom: staff-core,
-              lockout), permissions.ts (can/assertCan, single source of truth), audit.ts, services/* (all mutations)
-src/app/      routes only. (auth)/: the home page `/` is the login page (/login redirects to it). (public)/: /c/[token] member card links,
-              /s/[token] council share pages.
+              member-core, session.ts = cookies, lockout), permissions.ts (can/assertCan, single source of truth), audit.ts,
+              services/* (all mutations)
+src/app/      routes only. (auth)/: the home page `/` is the login page for everyone (/login redirects to it), /signup.
+              me/: the member's own space. (public)/: /c/[token] member card links, /s/[token] council share pages.
+              _card/: the stats card shared by /c/[token] and /me.
               app/(shell)/: pages with the nav. app/(focus)/: full-screen recording screen. print/: A4 views (PDF via the
               browser). api/: recording endpoints, Excel export, backup, daily cron. actions/: server actions.
 src/ui/       design system: viz.tsx (hand-made SVG charts), sheet.tsx (React Aria bottom sheet), labels.ts, format.ts
@@ -57,18 +61,24 @@ Rules that span files:
 - **Entering past days** is a main use case. `ui/day-picker.tsx` (home page, council header, recording screen) opens any day, or adds a session on a day that had none.
   - When a past day is opened late, its auto-close delay runs from that opening, not from the session's start (`autoDeadline`).
   - Members registered after that day are offered on the recording screen; adding them moves their join date back (`backdateMembers`).
-- **The council dashboard** (`(shell)/m/[id]/page.tsx` + `evolution.tsx`) shows one measure at a time, the council against one selected member. «النتيجة العامة» (`overallScore` in `domain/evolution.ts`) is the average of attendance, memorization and preparation over the modules that are on; it is the default measure and is also shown on the member card. Each point of `domain/evolution.ts` averages the last 4 sessions, because one session is only 0% or 100% for a member.
+- **The council dashboard** (`(shell)/m/[id]/page.tsx` + `evolution.tsx`) shows one measure at a time, the council against one selected member. «النتيجة العامة» (`overallScore` in `domain/evolution.ts`) is the average of attendance, memorization, preparation and the daily «عبادات» over the modules that are on; it is the default measure and is also shown on the member card. Each point of `domain/evolution.ts` averages the last 4 sessions, because one session is only 0% or 100% for a member.
 - **Statistics are computed in TypeScript** (`domain/stats.ts`) from the loaded rows, never in SQL. The app, the exports, the member card and the share pages share one implementation. Only `closed` sessions count.
-- **Members have no access to the app, by the owner's explicit choice.** The super admin and the moderators create members (by name, with a photo or a drawn avatar) and add them to councils; members don't log in, sign up, join or record anything. Don't add member accounts or member codes back.
+- **Members can have their own account** (username + password, on `people`), by the owner's choice (December 2026, after a period without any member access). The staff still create members and add them to councils; members never join a council, record attendance, memorization or preparation, or see anyone else.
+  - The account is opened by the member («أنشئ حسابك», `signup` in `services/accounts.ts`: the exact full name takes over the record the staff made, similar names are offered first) or by the staff from the member sheet (`setMemberAccount`), who then hand the username and password over. Changing the password or removing the account ends the member's logins; their data stays.
+  - One login form for everyone: `signIn` (auth/member-core.ts) sends a staff username to `/app` and any other to `/me`. Usernames are unique across `staff_users` and `people`. Member cookie: `majlis_member`, 180 days.
+  - `/me`: «عباداتي» (today's ticks, a calendar for past days, streaks, the month's counts), the member's stats card, and changing their password. No member codes: don't add them back.
   - Moderators add someone who is already in another council by searching everyone (`peopleToAdd`, `addPerson`), or create a new person by name.
   - Same-name `people` rows are one person for the search list, because adding the same name to two councils creates two rows.
   - Profile pictures: `people.avatar` is `preset:1`…`preset:10` (original SVGs in `public/avatars`, drawn for the app: no images taken from the web) or `upload:<version>` (a photo resized to 256 px in the browser, stored base64 in the `avatars` table, served by `/api/avatar/[id]`). `avatarUrl()` turns it into a URL; `<Avatar>` shows it, or the first letter, next to every member name.
   - **Card links** (`services/cards.ts`, table `card_links`): the staff create a public link `/c/<token>` to one member's stats card, renew it (the old one stops) or stop it. The card shows all the member's councils; chips choose the one displayed.
-  - **The card is an hexagon** (`ui/radar.tsx`, axes in `domain/radar.ts`): attendance, punctuality, memorization, mastery, preparation and recent regularity (last 8 sessions). The axes of a module that is off disappear, so the shape becomes a pentagon or a square. The same chart is in the member sheet.
+  - **The card is an hexagon** (`ui/radar.tsx`, axes in `domain/radar.ts`): attendance, punctuality, memorization, mastery, preparation and recent regularity (last 8 sessions), plus «العبادات» when the council counts them. The axes of a module that is off disappear, so the shape becomes a pentagon or a square. The same chart is in the member sheet.
+- **«العبادات»** (`domain/ibadat.ts`, table `ibadat_entries`: one row per practice done on a day): صيام، قيام الليل، الورد، أذكار الصباح، أذكار المساء. The data belongs to the person, whatever their councils; only the member ticks them (`setIbadah`: never a future day, up to a year back; not audited, they are personal notes).
+  - Each council chooses which ones it counts (`councils.ibadat`, settings). They then appear in its dashboard («العبادات» measure), the member sheet, the hexagon and «النتيجة العامة».
+  - Rates: days ticked ÷ days counted, from the member's first tick ever and their join date (a day without a tick counts as not done; someone who never ticked has no rate, not 0%). Fasting is counted in days and never averaged. Each point of the dashboard curve looks at the 28 days before that session.
 - **Never change `APP_SECRET` after launch**: it encrypts the share links and the card links.
 - **Staff login is username + password only, by the owner's explicit choice** ("pas besoin de sécurité"). This overrides the spec: no second factor, no lockout on login, no email anywhere. Don't add them back. The super admin sets and changes passwords in the moderators screen.
 - **The only lockout left** is on the password asked before a permanent deletion: 5 failures lock for 15 min, and the lock doubles on each repeat.
-- **Dignity principle:** other members' names are never listed on public pages. A card link shows only that member's stats, and the honor board shows only the top of the ranking.
+- **Dignity principle:** other members' names are never listed on public pages (the signup form only suggests up to 5 names similar to what was typed). A card link and `/me` show only that member's stats, and the honor board shows only the top of the ranking.
 - **Help bubbles:** unclear tabs and buttons carry an «ⓘ» (`<Info k=… />` from `ui/info.tsx`). It opens on mouse hover or on tap. All texts live in `ui/help.ts`: add new ones there, not inline.
 - **Styling:**
   - Tailwind v4 tokens live in `globals.css` (`--paper`, `--ink`, `--primary`, the status colours…).
@@ -99,7 +109,7 @@ Hard constraints:
 |---|---|---|
 | Super Admin | Username and password | Everything: creates, archives and deletes councils; manages moderator accounts and assignments; data import; audit and login logs; trash restore; cross-council comparison. |
 | Moderator | Username and password | Only the councils assigned to them (many-to-many in both directions). Manages members, schedule, recording, council settings and share links. **Cannot** create or delete councils, and **cannot** manage moderator accounts. |
-| Member | None | No access. The staff can send them a link to their own stats card (hexagon), which shows nothing about other members. |
+| Member | Username and password (optional) | Only `/me`: ticks their own «عبادات» and sees their own stats card. The staff can also send them a link to that card. Nothing about other members. |
 | Public visitor | None | Sees only the login page at `/`. Can open the council share links and member card links they were given. |
 
 Dignity principle: lists of absences, lateness, and memorization or preparation shortfalls are visible only to the Super Admin and to that council's moderators.

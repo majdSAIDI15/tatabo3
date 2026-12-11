@@ -1,16 +1,26 @@
 /**
  * Demo data for local development: one super admin, one moderator, two councils with ~10 weeks of history.
  *   npm run db:seed
- * Logins: admin / admin-majlis-2026, mod / mod-majlis-2026
+ * Logins: admin / admin-majlis-2026, mod / mod-majlis-2026, and members member / member-majlis-2026 (+ member2…)
  */
 import { eq } from "drizzle-orm";
+import type { Ibadah } from "@/domain/ibadat";
 import { addDays, localDateIn, weekdayOf } from "@/domain/time";
 import { hashPassword } from "@/server/crypto";
 import { getDb } from "@/server/db/client";
-import { councilModerators, councilSchedules, councils, sessions, staffUsers } from "@/server/db/schema";
+import {
+  councilModerators,
+  councilSchedules,
+  councils,
+  ibadatEntries,
+  people,
+  sessions,
+  staffUsers,
+} from "@/server/db/schema";
 import type { StaffActor } from "@/server/permissions";
 import { addMember } from "@/server/services/members";
 import { reconcileCouncil, sessionAction, writeRecord } from "@/server/services/sessions";
+import { demoIbadat } from "./lib/ibadat-demo";
 
 const TZ = "Africa/Tunis";
 let seed = 7;
@@ -91,6 +101,7 @@ async function main() {
       weekdays: [2, 5],
       time: "18:30",
       isPublic: true,
+      ibadat: ["qiyam", "wird", "adhkar_sabah", "adhkar_masaa", "siyam"] as Ibadah[],
     },
     {
       name: "مجلس الهدى",
@@ -100,6 +111,7 @@ async function main() {
       time: "10:00",
       isPublic: true,
       noMemo: true,
+      ibadat: ["wird", "adhkar_sabah", "adhkar_masaa"] as Ibadah[],
     },
   ];
 
@@ -112,6 +124,7 @@ async function main() {
         timezone: TZ,
         defaultStartTime: spec.time,
         isPublic: spec.isPublic,
+        ibadat: spec.ibadat,
         memorizationEnabled: !spec.noMemo,
         createdAt: new Date(Date.now() - 70 * 86_400_000),
       })
@@ -183,9 +196,25 @@ async function main() {
     }
     console.log(`${spec.name}: ${members.length} members, ${past.length} past sessions`);
   }
+
+  // Members' accounts: half of them, with a few months of «عبادات».
+  const memberHash = await hashPassword("member-majlis-2026");
+  const all = await db.select({ id: people.id }).from(people);
+  let n = 0;
+  for (const [i, p] of all.entries()) {
+    if (i % 2) continue;
+    n++;
+    await db
+      .update(people)
+      .set({ username: n === 1 ? "member" : `member${n}`, passwordHash: memberHash })
+      .where(eq(people.id, p.id));
+    if (n % 5 === 4) continue; // has an account, never ticked anything
+    await db.insert(ibadatEntries).values(demoIbadat(rand, p.id, today));
+  }
   console.log("\nDone. Weekday of today:", weekdayOf(today));
   console.log("Super admin: admin / admin-majlis-2026");
   console.log("Moderator:   mod / mod-majlis-2026");
+  console.log(`Members:     member / member-majlis-2026 (and member2 … member${n})`);
 }
 
 function addMinutes(t: string, m: number) {

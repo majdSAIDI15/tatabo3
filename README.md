@@ -19,8 +19,11 @@ Comptes de démonstration :
 |---|---|---|
 | Super admin | `admin` | `admin-majlis-2026` |
 | Responsable | `mod` | `mod-majlis-2026` |
+| Membre | `member` (puis `member2`…) | `member-majlis-2026` |
 
-Les membres n'ont pas accès à l'application : l'admin et les responsables les créent et les ajoutent aux مجالس. Depuis la fiche d'un membre, « رابط البطاقة » crée un lien à lui envoyer vers sa carte de statistiques (hexagone).
+L'admin et les responsables créent les membres et les ajoutent aux مجالس. Un membre peut avoir son propre compte, créé par lui-même (« أنشئ حسابك » sur la page de connexion, avec son nom complet pour retrouver sa fiche) ou par un responsable depuis sa fiche (« حساب العضو »). Avec ce compte, il coche ses عبادات jour par jour (صيام، قيام الليل، الورد، أذكار الصباح والمساء) et voit sa carte de statistiques. Chaque مجلس choisit dans ses réglages les عبادات qu'il compte dans ses statistiques. Depuis la fiche d'un membre, « رابط البطاقة » crée aussi un lien public vers sa carte (hexagone).
+
+Ajouter les comptes membres et les عبادات à une base qui a déjà la démo : `npx tsx --env-file=.env.neon --conditions=react-server scripts/seed-demo.ts --ibadat-only`.
 
 Mot de passe oublié : le super admin en définit un nouveau dans « الإدارة » → « المسؤولون ».
 

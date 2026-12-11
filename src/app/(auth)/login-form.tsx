@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { loginAction } from "@/app/actions/auth";
 import { FormError, Submit } from "@/ui/form";
@@ -44,6 +45,12 @@ export function LoginForm() {
       </div>
       <FormError state={state} />
       <Submit>دخول</Submit>
+      <p className="text-center text-sm text-ink-soft">
+        عضو في مجلس وليس لديك حساب؟{" "}
+        <Link href="/signup" className="font-semibold text-primary hover:underline">
+          أنشئ حسابك
+        </Link>
+      </p>
     </form>
   );
 }

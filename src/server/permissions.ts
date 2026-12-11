@@ -13,6 +13,18 @@ export interface StaffActor {
   councilIds: ReadonlySet<string>;
 }
 
+/**
+ * A member signed in with their own account. They only ever act on their own data (their «عبادات»), so they go
+ * through no `can` check: services take their id from the session, never from the request.
+ */
+export interface MemberActor {
+  kind: "member";
+  /** people.id */
+  id: string;
+  name: string;
+  username: string;
+}
+
 export type Action =
   // Super admin only
   | "council.create"

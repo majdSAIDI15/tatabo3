@@ -6,9 +6,11 @@
  *   Production:  npx tsx --env-file=.env.neon --conditions=react-server scripts/seed-demo.ts
  *
  * Refuses to run when the database already has councils, unless --force (existing data is never changed).
- * Demo password for the moderators: "demo1234". Members have no access: share their card links instead.
+ * --ibadat-only: on a database that already has this demo, only adds the members' accounts and «عبادات».
+ * Demo password for the moderators and the members' accounts: "demo1234".
  */
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { Ibadah } from "@/domain/ibadat";
 import { plannedSessions } from "@/domain/schedule";
 import {
   addDays,
@@ -26,6 +28,7 @@ import {
   councilModerators,
   councilSchedules,
   councils,
+  ibadatEntries,
   loginLog,
   memberships,
   people,
@@ -33,6 +36,7 @@ import {
   staffUsers,
 } from "@/server/db/schema";
 import { reconcileCouncil } from "@/server/services/sessions";
+import { demoIbadat } from "./lib/ibadat-demo";
 
 const TZ = "Africa/Tunis";
 let seed = 20261207;
@@ -238,6 +242,8 @@ interface Spec {
   memo?: boolean;
   prep?: boolean;
   isPublic?: boolean;
+  /** The «عبادات» this council counts. */
+  ibadat?: Ibadah[];
   mods: string[];
   /** Overall attendance falls in the last 4 sessions → council_drop. */
   slump?: boolean;
@@ -253,6 +259,7 @@ interface Spec {
 
 async function main() {
   const db = await getDb();
+  if (process.argv.includes("--ibadat-only")) return addIbadatDemo(db, localDateIn(new Date(), TZ));
   // --force: add the demo next to councils that already exist (they are left untouched).
   if (!process.argv.includes("--force") && (await db.select({ id: councils.id }).from(councils)).length) {
     console.log(
@@ -312,6 +319,7 @@ async function main() {
       members: MEN.slice(0, 28),
       mods: ["youssef"],
       liveTonight: true,
+      ibadat: ["qiyam", "wird", "adhkar_sabah", "adhkar_masaa", "siyam"],
     },
     {
       name: "حلقة الفجر",
@@ -323,6 +331,7 @@ async function main() {
       ],
       members: [...MEN.slice(20, 40), ...MEN.slice(0, 4)],
       mods: ["youssef"],
+      ibadat: ["adhkar_sabah", "wird"],
       autoClosed: true,
       lateThreshold: 5,
     },
@@ -333,6 +342,7 @@ async function main() {
       members: WOMEN.slice(0, 26),
       memo: false,
       mods: ["mariem"],
+      ibadat: ["wird", "adhkar_sabah", "adhkar_masaa", "siyam"],
       pending: true,
     },
     {
@@ -382,6 +392,7 @@ async function main() {
         memorizationEnabled: spec.memo ?? true,
         preparationEnabled: spec.prep ?? true,
         isPublic: spec.isPublic ?? true,
+        ibadat: spec.ibadat ?? [],
         lateThresholdMin: spec.lateThreshold ?? 10,
         status: spec.archived ? "archived" : "active",
         archivedAt: spec.archived ? zonedInstant(spec.archived.to, "23:00", tz) : null,
@@ -629,6 +640,84 @@ async function main() {
 
   console.log(`\nTerminé : ${personByName.size} personnes.`);
   console.log("Responsables : youssef / mariem / anas.mod — mot de passe demo1234");
+  await addIbadatDemo(db, today);
+}
+
+const IBADAT_OF: Record<string, Ibadah[]> = {
+  "مجلس النور": ["qiyam", "wird", "adhkar_sabah", "adhkar_masaa", "siyam"],
+  "حلقة الفجر": ["adhkar_sabah", "wird"],
+  "مجلس الهدى": ["wird", "adhkar_sabah", "adhkar_masaa", "siyam"],
+};
+
+/**
+ * Two members out of three get an account (their demo username, password "demo1234") and a few months of
+ * «عبادات»; three councils count them. Safe to run again: people who already have an account are left alone.
+ */
+async function addIbadatDemo(db: Awaited<ReturnType<typeof getDb>>, today: LocalDate) {
+  for (const [name, kinds] of Object.entries(IBADAT_OF))
+    await db
+      .update(councils)
+      .set({ ibadat: kinds })
+      .where(and(eq(councils.name, name), isNull(councils.deletedAt)));
+  const slugs = new Map([...MEN, ...WOMEN]);
+  const free = await db
+    .select({ id: people.id, fullName: people.fullName })
+    .from(people)
+    .where(isNull(people.username));
+  const taken = new Set([
+    ...(await db.select({ u: staffUsers.username }).from(staffUsers)).map((r) => r.u),
+    ...(await db.select({ u: people.username }).from(people)).map((r) => r.u),
+  ]);
+  const hash = await hashPassword("demo1234");
+  const opened: { id: string; username: string }[] = [];
+  for (const p of free) {
+    const username = slugs.get(p.fullName);
+    if (!username || taken.has(username) || !chance(0.67)) continue;
+    await db.update(people).set({ username, passwordHash: hash }).where(eq(people.id, p.id));
+    taken.add(username);
+    opened.push({ id: p.id, username });
+  }
+  const already = new Set(
+    opened.length
+      ? (
+          await db
+            .select({ id: ibadatEntries.personId })
+            .from(ibadatEntries)
+            .where(
+              inArray(
+                ibadatEntries.personId,
+                opened.map((o) => o.id),
+              ),
+            )
+        ).map((r) => r.id)
+      : [],
+  );
+  let ticks = 0;
+  for (const o of opened) {
+    if (already.has(o.id)) continue;
+    // One in eight opened an account but never ticked anything.
+    if (chance(0.12)) continue;
+    const rows = demoIbadat(rand, o.id, today);
+    for (let i = 0; i < rows.length; i += 500) await db.insert(ibadatEntries).values(rows.slice(i, i + 500));
+    ticks += rows.length;
+  }
+  const logins = opened.slice(0, 12).map((o, i) => ({
+    kind: "member" as const,
+    identifier: o.username,
+    success: i % 6 !== 5,
+    reason: i % 6 !== 5 ? null : "password",
+    ip: `41.226.${Math.floor(rand() * 250)}.${Math.floor(rand() * 250)}`,
+    userAgent: "Mozilla/5.0 (Linux; Android 14) Mobile",
+    at: new Date(Date.now() - Math.floor(rand() * 6 * 86_400_000)),
+  }));
+  if (logins.length) await db.insert(loginLog).values(logins);
+  console.log(`\nعبادات : ${opened.length} comptes membres, ${ticks} cases cochées.`);
+  console.log(
+    `Membres : ${opened
+      .slice(0, 4)
+      .map((o) => o.username)
+      .join(" / ")} … — mot de passe demo1234`,
+  );
 }
 
 function localTime(d: Date, tz: string) {

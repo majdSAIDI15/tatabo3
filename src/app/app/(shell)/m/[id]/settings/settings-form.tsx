@@ -8,8 +8,11 @@ import {
   trashCouncilAction,
   updateSettingsAction,
 } from "@/app/actions/council";
+import { IBADAT, type Ibadah } from "@/domain/ibadat";
 import { FormError, Submit } from "@/ui/form";
 import { WEEKDAYS } from "@/ui/format";
+import { Info } from "@/ui/info";
+import { IBADAH } from "@/ui/labels";
 
 export const TIMEZONES = [
   "Africa/Tunis",
@@ -85,6 +88,7 @@ interface Props {
     autoCloseHours: number;
     memorizationEnabled: boolean;
     preparationEnabled: boolean;
+    ibadat: Ibadah[];
     absenceAlertStreak: number;
     leaderboardMinSessions: number;
     leaderboardBelowMinMode: "hide" | "vs_total";
@@ -190,6 +194,31 @@ export function SettingsForm({ council: c, schedule, isSuper, moderators, staff 
             defaultChecked={c.memorizationEnabled}
           />
           <Toggle name="preparationEnabled" label="متابعة التحضير" defaultChecked={c.preparationEnabled} />
+          <fieldset className="sm:col-span-2">
+            <legend className="mb-1 flex items-center gap-1 font-semibold">
+              العبادات المحتسبة <Info k="settings.ibadat" />
+            </legend>
+            <p className="mb-2 text-sm text-ink-soft">
+              يسجّلها كل عضو بنفسه من حسابه. ما تختاره هنا يدخل في إحصائيات المجلس والنتيجة العامة.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {IBADAT.map((k) => (
+                <label
+                  key={k}
+                  className="chip cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-paper"
+                >
+                  <input
+                    type="checkbox"
+                    name="ibadat"
+                    value={k}
+                    defaultChecked={c.ibadat.includes(k)}
+                    className="size-4 accent-[var(--primary)]"
+                  />
+                  {IBADAH[k].label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </section>
 
         <section className="card grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">

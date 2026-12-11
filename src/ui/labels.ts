@@ -1,3 +1,4 @@
+import type { Ibadah } from "@/domain/ibadat";
 import type { CellStatus } from "@/domain/stats";
 import type { AbsenceReason, Memorization, Preparation, SessionStatus } from "@/server/db/schema";
 
@@ -48,4 +49,13 @@ export const ALERT_TEXT: Record<string, (v: number, name?: string) => string> = 
   dropout_risk: (_v, n) => `${n} غاب مرتين في آخر 3 جلسات — قد يحتاج إلى تواصل`,
   pending_session: () => "جلسة مضى موعدها دون تسجيل — سجّلها أو ألغِها",
   council_drop: (v) => `انخفضت نسبة حضور المجلس بنحو ${v} نقطة`,
+};
+
+/** «العبادات», in the order they are shown. */
+export const IBADAH: Record<Ibadah, { label: string; short: string; color: string }> = {
+  siyam: { label: "الصيام", short: "صيام", color: "var(--ib-siyam)" },
+  qiyam: { label: "قيام الليل", short: "قيام", color: "var(--ib-qiyam)" },
+  wird: { label: "الورد", short: "ورد", color: "var(--ib-wird)" },
+  adhkar_sabah: { label: "أذكار الصباح", short: "الصباح", color: "var(--ib-sabah)" },
+  adhkar_masaa: { label: "أذكار المساء", short: "المساء", color: "var(--ib-masaa)" },
 };

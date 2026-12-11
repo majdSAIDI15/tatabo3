@@ -15,6 +15,7 @@ import {
   updateMemberAction,
 } from "@/app/actions/members";
 import { matchesSearch } from "@/domain/arabic";
+import type { Ibadah, IbadatStats } from "@/domain/ibadat";
 import type { RadarAxis } from "@/domain/radar";
 import type { CellStatus } from "@/domain/stats";
 import type { Result } from "@/server/result";
@@ -26,12 +27,15 @@ import { Info } from "@/ui/info";
 import { EmptyState } from "@/ui/ornament";
 import { Sheet } from "@/ui/sheet";
 import { Meter, StatusDot } from "@/ui/viz";
+import { MemberAccount, MemberIbadat } from "./member-account";
 import { MemberCard } from "./member-card";
 
 interface Person {
   id: string;
   fullName: string;
   avatar: string | null;
+  /** Their own account, if they opened one (or the staff did). */
+  username: string | null;
   /** Councils they belong to (other than this one). */
   councils: string[];
 }
@@ -47,6 +51,9 @@ interface Member {
   axes: RadarAxis[] | null;
   score: number | null;
   cardToken: string | null;
+  /** The member's own login, if any. */
+  username: string | null;
+  ibadat: IbadatStats | null;
   stats: {
     attendanceRate: number | null;
     memorizationRate: number | null;
@@ -64,6 +71,8 @@ interface Member {
 
 export function MembersView(p: {
   councilId: string;
+  /** The «عبادات» this council counts. */
+  ibadatKinds: Ibadah[];
   archived: boolean;
   canManage: boolean;
   today: string;
@@ -194,6 +203,7 @@ function railFor(m: Member) {
 function MemberSheet(p: {
   m: Member;
   councilId: string;
+  ibadatKinds: Ibadah[];
   canManage: boolean;
   today: string;
   otherCouncils: { id: string; name: string }[];
@@ -240,6 +250,11 @@ function MemberSheet(p: {
               ))}
             </div>
           </section>
+        ) : null}
+
+        <MemberIbadat kinds={p.ibadatKinds} stats={p.m.ibadat} hasAccount={!!p.m.username} />
+        {p.canManage ? (
+          <MemberAccount councilId={p.councilId} membershipId={p.m.id} username={p.m.username} />
         ) : null}
 
         {p.canManage ? (
@@ -401,7 +416,16 @@ function AddMemberSheet({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
-  const list = people.filter((x) => !added.has(x.id) && matchesSearch(x.fullName, q)).slice(0, 60);
+  const list = people
+    .filter(
+      (x) =>
+        !added.has(x.id) &&
+        (matchesSearch(x.fullName, q) ||
+          (!!x.username &&
+            q.trim().length > 1 &&
+            x.username.includes(q.trim().replace(/^@/, "").toLowerCase()))),
+    )
+    .slice(0, 60);
   const [state, action] = useActionState(async (prev: Result | null, fd: FormData) => {
     const r = await addMemberAction(councilId, prev, fd);
     if (r.ok) onOpenChange(false);
@@ -432,7 +456,7 @@ function AddMemberSheet({
             <input
               className="field ps-10"
               type="search"
-              placeholder="ابحث بالاسم…"
+              placeholder="ابحث بالاسم أو اسم المستخدم…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               aria-label="بحث"
@@ -452,6 +476,7 @@ function AddMemberSheet({
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{x.fullName}</div>
                     <div className="truncate text-xs text-ink-faint">
+                      {x.username ? <span className="ltr me-1.5">@{x.username}</span> : null}
                       {x.councils.length ? x.councils.join("، ") : "ليس عضوًا في أي مجلس"}
                     </div>
                   </div>

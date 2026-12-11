@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { IBADAT, type Ibadah } from "../../domain/ibadat";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -99,7 +100,9 @@ export const councils = pgTable("councils", {
   autoCloseHours: integer("auto_close_hours").notNull().default(5),
   memorizationEnabled: boolean("memorization_enabled").notNull().default(true),
   preparationEnabled: boolean("preparation_enabled").notNull().default(true),
-  /** Listed on the home page, where anyone can join it. */
+  /** The members' «عبادات» this council counts in its statistics (none by default). */
+  ibadat: jsonb("ibadat").$type<Ibadah[]>().notNull().default(sql`'[]'::jsonb`),
+  /** No longer used: the public home page was dropped. */
   isPublic: boolean("is_public").notNull().default(true),
   absenceAlertStreak: integer("absence_alert_streak").notNull().default(3),
   leaderboardMinSessions: integer("leaderboard_min_sessions").notNull().default(4),
@@ -159,10 +162,48 @@ export const people = pgTable(
     phone: text("phone"),
     /** "preset:1" … "preset:10" (public/avatars), "upload:<version>" (table avatars), or null (initials). */
     avatar: text("avatar"),
+    /**
+     * The member's own login (lower case), to note their «عبادات» and see their card. Created by the member
+     * («إنشاء حساب») or by the staff, who then hand it over. Null: no account.
+     */
+    username: text("username"),
+    passwordHash: text("password_hash"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("people_name_idx").on(t.fullName)],
+  (t) => [index("people_name_idx").on(t.fullName), uniqueIndex("people_username_uq").on(t.username)],
+);
+
+/** A member's login on a device. */
+export const memberSessions = pgTable(
+  "member_sessions",
+  {
+    id: id(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("member_sessions_token_uq").on(t.tokenHash),
+    index("member_sessions_person_idx").on(t.personId),
+  ],
+);
+
+/** One row per practice done on a day («صيام»، «قيام الليل»…). No row: not done. */
+export const ibadatEntries = pgTable(
+  "ibadat_entries",
+  {
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    localDate: date("local_date").notNull(),
+    kind: text("kind", { enum: IBADAT }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.personId, t.localDate, t.kind] })],
 );
 
 /**
